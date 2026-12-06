@@ -329,3 +329,10 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
   - Logged work on a skipped partner still blocks the swap.
   - Replacing the plan clears all swap records.
 - **The card caption matches what can actually be earned.** It shows the normal step, a bigger step earned by 2+ extra reps on every set, a next setting that is over the 10 % limit, or the true maximum.
+
+### December 6, 2026 (later): Codex review round 4 on PR #13
+
+- **Undo can't duplicate a card.** While a swap can still be reset, its original exercises (and their pair partners) can't be added from the library, swapped in elsewhere, or added by "repeat last session".
+- **Logged partners keep the swap.** Resetting a swap is refused when a partner it added has logged work.
+- **Pair replacements are judged by name.** A row, press, squat, lunge or deadlift never stands in for a fly, rear-delt, adductor or abductor machine, even if it lists those muscles.
+- **The caption's rep count is the real one.** It is computed from the same rule that raises the weight, so "N on all sets → add weight" is exactly the count that earns the next setting.

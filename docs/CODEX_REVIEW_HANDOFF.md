@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 264 PASS, 0 failures, 0 browser errors. Rounds 1–3 are fixed (§9, §10, §11). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 265 PASS, 0 failures, 0 browser errors. Rounds 1–4 are fixed (§9–§12). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -263,3 +263,16 @@ All fixes below are covered by the test "Codex round 3: pair-swap state, linked 
 | R3-6 | **The weight caption matches the equipment and the progression rule.** `hasHeavierSetting` finds the equipment's real next setting by rounding up. `loadProgressCaption` gives one of four captions: "12 on all sets → add weight" when a normal step exists; "14 on all sets → add weight (bigger step)" when only a rep surplus can earn the next setting within +10 %; "next setting (X) is over a 10% jump · keep adding reps"; or "heaviest setting · keep adding reps" at the true cap. |
 
 `npm test`: 264 PASS, 0 failures, 0 browser errors.
+
+## 12. Codex round 4 on `f36a8ec`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 4: reserved swap originals, appended partners, movement names, earned-load caption".
+
+| # | Fix |
+| --- | --- |
+| R4-1 | **A pending swap's originals are reserved.** `reservedSwapNames` lists the exercises an undo would bring back. The library add, a swap into another slot, and "repeat last session" all refuse those names, and the pair partner of one. As a last guard, `undoSwap` refuses when restoring would duplicate a card that already exists. |
+| R4-2 | **A logged appended partner keeps the swap.** The undo preflight also checks every partner the swap appended (`swapPairAdded`). If any has logged work, nothing changes and a toast explains why. |
+| R4-3 | **Substitutes are matched by name only.** `isPairSubstitute(mode, name)` tests the exercise name, never its muscle text. Each movement has an exclude list (row, press, squat, lunge, deadlift; reverse or rear for chest fly; the opposite hip movement). Seal rows, push presses and sumo or box squats are rejected. |
+| R4-4 | **The caption asks the progression rule.** `repsToEarnLoad` runs `earnedNextWeight` on every set at the top of the range and above. The caption names the first count that earns more load. On a 10-lb stack at 100 lb, that is 17, not 14. With RPE tracking on, it also names the easier count earned when every set is RPE 7 or below. |
+
+`npm test`: 265 PASS, 0 failures, 0 browser errors.

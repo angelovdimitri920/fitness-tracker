@@ -3926,14 +3926,23 @@ function hasHeavierSetting(name,weight){
   try{ return snapToLoadable(name,weight+0.01,'up')>weight; }catch(e){ return true; }
 }
 // What it takes to earn more load at this weight, in the card's words.
+// The fewest reps on every set that earn more load at this weight, asked of the same rule
+// that makes the recommendation (earnedNextWeight), with or without an easy RPE.
+function repsToEarnLoad(name,weight,focus,top,easy){
+  for(var r=top;r<=top+15;r++){
+    if(earnedNextWeight(name,{weight:weight,ceilingHit:true,easy:!!easy,minReps:r,repTop:top},focus)>weight) return r;
+  }
+  return 0;
+}
 function loadProgressCaption(name,weight,focus,top){
   if(!hasHeavierSetting(name,weight)) return 'heaviest setting · keep adding reps';
-  if(nextProgressionWeight(name,weight,focus,false)>weight) return top+' on all sets → add weight';
-  // The next setting is bigger than one ordinary step: only a clear rep surplus within
-  // the +10 % cap earns it (earnedNextWeight).
-  if(snapToLoadable(name,weight*1.10,'down')>weight) return (top+2)+' on all sets → add weight (bigger step)';
+  var r=repsToEarnLoad(name,weight,focus,top,false);
+  var re=S.prefs&&S.prefs.trackRPE?repsToEarnLoad(name,weight,focus,top,true):0;
+  var easyNote=re&&(!r||re<r)?' · '+re+' if every set is RPE 7 or easier':'';
+  if(r===top) return top+' on all sets → add weight'+easyNote;
+  if(r) return r+' on all sets → add weight (bigger step)'+easyNote;
   var nxt=snapToLoadable(name,weight+0.01,'up');
-  return 'next setting ('+toDisplayWeight(nxt)+' '+getWeightUnit()+') is over a 10% jump · keep adding reps';
+  return 'next setting ('+toDisplayWeight(nxt)+' '+getWeightUnit()+') is over a 10% jump · keep adding reps'+easyNote;
 }
 function nextProgressionWeight(name,weight,focus,easy){
   focus=normalizeFocus(focus);
@@ -9487,6 +9496,7 @@ function addExerciseToToday(name){
   var g=S.sessions[k][key]; if(!g){showToast('Open today\'s workout first');return;}
   if(!isLiveSession(k)&&key==='gym'){showToast('This workout is saved — add exercises to a current workout');return;}
   if((getRenderedExList(k)||[]).some(function(e){return e.n===name;})){showToast('Already in this workout');return;}
+  if(key==='gym'){ var _rs=_reservedFor(g,k,name); if(_rs){ showToast('Reset the swap that replaced '+_rs+' first');return; } }
   if(!isExerciseAvailable(name,_exLibGymEquipment().equipment)){showToast(name+' needs equipment this gym doesn\'t have');return;}
   var meta=allLibraryExercises().find(function(e){return e.n===name;})||{n:name,t:''};
   if(!g.addedEx) g.addedEx=[];
@@ -9650,6 +9660,8 @@ function doSwap(idx,name,target){
   if(isLiveSession(k)&&_inPairSwap(gym,idx)&&(_src||_dstP)){
     showToast('Reset the earlier machine swap first');return;
   }
+  var _rsv=_reservedFor(gym,k,name,idx);
+  if(_rsv){ showToast('Reset the swap that replaced '+_rsv+' first');return; }
   if(_src&&!_src.combined&&!(_dstP&&_dstP.pair===_src.pair)){
     _pi=rendered.findIndex(function(e,i){return i!==idx&&e.n===_src.partner;});
     var _pd=_pi>=0?(gym.exercises[_pi]||{sets:[]}):null;
@@ -9681,20 +9693,24 @@ function doSwap(idx,name,target){
 // Another exercise for a pair movement's own muscle, off that machine, not already planned.
 // Each pair movement's own job, so a replacement trains the same thing (Codex R3-5):
 // a chest fly, a rear-delt movement, an adductor, an abductor.
+// Matched against the exercise NAME only (the movement it is), never its muscle text: a
+// row lists the rear delts and a sumo squat the adductors, but neither is that movement.
 var PAIR_MOVEMENT_MATCH={
-  'Pec Deck / Fly Machine':{label:'chest fly',re:/\b(?:fly|flye|flyes|flys|crossover)\b/i,not:/rear|reverse/i},
-  'Pec Fly / Rear Delt (Rear)':{label:'rear-delt',re:/rear[- ]?delt|reverse (?:pec )?fly|face pull|rear raise/i},
-  'Seated Hip Adduction Machine':{label:'hip adductor',re:/adduct|copenhagen/i},
-  'Seated Hip Abduction Machine':{label:'hip abductor',re:/abduct|clamshell|band(?:ed)? (?:lateral )?walk|lateral (?:band )?walk|monster walk|fire hydrant|side[- ]lying (?:hip|leg) raise/i}
+  'Pec Deck / Fly Machine':{label:'chest fly',re:/\b(?:fly|flye|flyes|flys|crossover)\b/i,not:/rear|reverse|\by-fly|press|row/i},
+  'Pec Fly / Rear Delt (Rear)':{label:'rear-delt',re:/rear[- ]?delt|reverse (?:pec |cable |dumbbell )?fly|face pull/i,not:/row|press|squat|deadlift/i},
+  'Seated Hip Adduction Machine':{label:'hip adductor',re:/adduct|copenhagen/i,not:/abduct|squat|lunge|deadlift/i},
+  'Seated Hip Abduction Machine':{label:'hip abductor',re:/abduct|clamshell|band(?:ed)? (?:lateral )?walk|lateral (?:band )?walk|monster walk|fire hydrant|side[- ]lying (?:hip|leg) raise/i,not:/adduct|squat|lunge|deadlift/i}
 };
+function isPairSubstitute(mode,name){
+  var m=PAIR_MOVEMENT_MATCH[mode];
+  return !!(m&&name&&!machinePairOf(name)&&m.re.test(name)&&!(m.not&&m.not.test(name)));
+}
 function pairMovementLabel(name){ return (PAIR_MOVEMENT_MATCH[name]||{}).label||name; }
 function pairPartnerReplacement(partner,usedNames){
   var gym=getActiveGym(), busy=exerciseStations(partner,gym.equipment), m=PAIR_MOVEMENT_MATCH[partner];
   if(!m) return null;
   var c=allLibraryExercises().filter(function(e){
-    if(e.cat==='cardio'||usedNames.indexOf(e.n)>=0||machinePairOf(e.n)) return false;
-    var text=e.n+' '+(e.t||'');
-    if(!m.re.test(text)||(m.not&&m.not.test(text))) return false;
+    if(e.cat==='cardio'||usedNames.indexOf(e.n)>=0||!isPairSubstitute(partner,e.n)) return false;
     if(exerciseStations(e.n,gym.equipment).some(function(s){return busy.indexOf(s)>=0;})) return false;
     return isExerciseAvailable(e.n,gym.equipment)&&isExerciseUserEnabled(e.n);
   });
@@ -9758,6 +9774,23 @@ function _inPairSwap(g,i){
   if(g.swapLinked&&g.swapLinked[i]!=null) return true;
   return Object.keys(g.swapPairAdded||{}).some(function(a){ return (g.swapPairAdded[a]||[]).indexOf(i)>=0; });
 }
+// Exercises a pending swap will bring back on undo: nothing else may take those names
+// (Codex R4-1), or undo would duplicate them.
+function reservedSwapNames(g,k){
+  var out=[]; if(!g) return out;
+  Object.keys(g.swapOriginals||{}).forEach(function(i){
+    var o=g.swapOriginals[i]; if(o&&o.n&&S.swaps[swapKeyOf(k,Number(i))]) out.push(o.n);
+  });
+  return out;
+}
+function _reservedFor(g,k,name,ownIdx){
+  var own=ownIdx!=null&&g&&g.swapOriginals&&g.swapOriginals[ownIdx]&&g.swapOriginals[ownIdx].n;
+  var res=reservedSwapNames(g,k).filter(function(n){return n!==own;});
+  var mp=machinePairOf(name), partner=mp&&!mp.combined?mp.partner:null;
+  if(res.indexOf(name)>=0) return name;
+  if(partner&&res.indexOf(partner)>=0) return partner;
+  return null;
+}
 function _slotLogged(d){ return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(s){return s.done;})); }
 function _restoreSlot(k,g,idx){
   if(g.swapOriginals&&g.swapOriginals[idx]&&g.exList){g.exList[idx]=g.swapOriginals[idx];delete g.swapOriginals[idx];}
@@ -9777,6 +9810,15 @@ function undoSwap(idx){
   if(j!=null&&S.swaps[swapKeyOf(k,j)]&&_slotLogged(g.exercises[j])){
     showToast('Keep both: '+((g.exList[j]||{}).n||'the other replacement')+' is already logged.');return;
   }
+  // A logged partner this swap added stays, so the swap stays too (Codex R4-2).
+  var _app=((g.swapPairAdded&&g.swapPairAdded[idx])||[]).filter(function(pi){return g.exList[pi]&&g.exList[pi].pairFor===idx;});
+  var _appLogged=_app.find(function(pi){return _slotLogged(g.exercises[pi]);});
+  if(_appLogged!=null){ showToast('Keep both: '+g.exList[_appLogged].n+' is already logged.');return; }
+  // Restoring must not duplicate an exercise another card already holds (Codex R4-1).
+  var _back=[idx].concat(j!=null&&S.swaps[swapKeyOf(k,j)]?[j]:[]), _leaving=_back.concat(_app);
+  var _clash=_back.map(function(i){return g.swapOriginals&&g.swapOriginals[i]&&g.swapOriginals[i].n;}).filter(Boolean)
+    .find(function(n){ return (g.exList||[]).some(function(e,i){return _leaving.indexOf(i)<0&&e&&e.n===n;}); });
+  if(_clash){ showToast(_clash+' is already in this workout, so this swap has to stay.');return; }
   _restoreSlot(k,g,idx);
   if(j!=null){
     delete g.swapLinked[idx]; if(g.swapLinked[j]===idx) delete g.swapLinked[j];
@@ -31180,6 +31222,7 @@ function repeatLastSession(){
       var ei=sess.exList.findIndex(function(ex){return ex.n===exLog.name;});
       if(ei<0){
         if(!isExerciseAvailable(exLog.name,getActiveGym().equipment)||!isExerciseUserEnabled(exLog.name)) return;
+        if(_reservedFor(sess,k,exLog.name)) return;
         var work=exLog.sets.filter(isStraightWorkSet), sets=Math.max(MIN_WORK_SETS,work.length);
         var focus=getWorkoutFocus(k);
         var exercise=prescriptionForFocus({n:exLog.name,t:exLog.target,sets:sets,reps:10,rest:75,p:exLog.main?1:3},focus);
