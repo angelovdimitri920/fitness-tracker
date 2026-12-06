@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 261 PASS, 0 failures, 0 browser errors. Round 1 (F1–F11 on `f197bfc`) is fixed; see §9. Line numbers in §3 are for `5d25033` and have shifted since; search by name.
+**Status (Dec 6, 2026):** `npm test` gives 263 PASS, 0 failures, 0 browser errors. Round 1 (F1–F11) is fixed, see §9; round 2 (R2-1 to R2-9) is fixed, see §10. Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -224,3 +224,27 @@ The training-evidence wording now separates ACSM 2009's novice range from the ap
 - **F9:** a lower typed rep count is treated as that day's log, not as a standing target.
 - **F3:** a partner that can't be removed cleanly on undo is marked skipped rather than re-indexing the session.
 - **F8:** a short session at a heavier repeatable estimate still wins over the older session.
+
+## 10. Codex round 2 on `5dd4cfa`: fixed (don't re-report unless still broken)
+
+All are covered by the test "Codex round 2: undo, combined swaps, short sessions, caps, summary, swap edits, drag".
+
+| # | Fix |
+| --- | --- |
+| R2-1 | The `buildGym` snapshot copies `pairFor`, so `dropSwapPartners` still owns the partner after a render. The test undoes with logged work elsewhere and checks that a worked partner is kept. |
+| R2-2 | `doSwap` refuses a combined listing when both of its movements are already in the workout. A swap that puts a pair movement into a linked slot clears that superset link. |
+| R2-3 | A session with fewer than three sets no longer replaces the earlier qualifying session; the qualifying session's prescription, step included, is computed first (`_getProgressionRaw(…, _basis)`). The short session can only argue for holding a heavier load, never for a step or a lower load. |
+| R2-4 | `earnedNextWeight` enforces the 10 % cap even when no loadable step fits inside it. |
+| R2-5 | The save summary's `compPct` comes from `workoutCompletionCounts`, so cardio is included. |
+| R2-6 | A swap gives the replacement the edited count itself (1–10), padded or trimmed, and keeps the slot's planned count as `workSetBase`. |
+| R2-7 | `swapPrescription` clamps the generated reps and `targetReps` to the replacement's range. |
+| R2-8 | The card says "heaviest setting" only when `hasHeavierSetting` finds no heavier loadable setting at all, not when the ordinary step has no room. |
+| R2-9 | Drag reconciliation runs only for live sessions. |
+
+**Product decision (athlete, Dec 6): swap both together.** On a live gym session:
+- **Swap:** swapping one movement of a pair out also swaps its partner, via `pairPartnerReplacement`. It picks the same muscle, a different station and no pair member, ordered gym-first by tier.
+- **Undo:** undoing either restores both (`swapLinked`).
+- **Skip:** skipping or restoring one does the same to the other.
+- **Partner already logged:** the swap is refused, and a logged partner is never skipped automatically.
+
+Test: "a same-machine pair is swapped, undone and skipped together". `npm test` gives 263 PASS.

@@ -304,3 +304,18 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
   - Pairs are completed only on live plans.
 - **Set edits.** A swap keeps an edited set count as an edit (`workSetBase` / `workSetOverride`), so a superset partner isn't padded.
 - **Completion.** Uses a cardio block's own minutes before the plan's.
+
+### December 6, 2026 (later): Codex review round 2 on PR #13
+
+- **Short sessions.** A short session (fewer than three sets) never displaces the earlier qualifying prescription. It can only hold a heavier load.
+- **Coarse stacks.** The +10 % surplus cap holds on coarse stacks.
+- **"Heaviest setting".** Shown only at the equipment's true maximum.
+- **Swaps.**
+  - A swap keeps an edited set count (1–10) on the replacement.
+  - The swap's rep aim follows the replacement's range.
+  - A combined listing is refused when both movements are already planned.
+  - A pair movement swapped into a linked slot clears the link.
+  - Undoing a swap reliably takes back the partner it added.
+- **Saved summary.** Its completion includes cardio.
+- **Saved workouts.** Drag keeps its old single-card behaviour.
+- **Pairs move as one (athlete's choice).** Swapping out either movement of a same-machine pair also swaps the other to an exercise for its own muscle on a different station, and undo restores both. Skipping one skips both. A swap is refused when the other movement is already logged.

@@ -63,6 +63,8 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     recommended range shown on the card, no longer a limit on adding sets.
   - `SAME_MACHINE_PAIRS` — pec fly ↔ rear-delt fly and hip adduction ↔ abduction are always
     planned together, back to back (`enforceMachinePairs`, `ensurePairPartnersInSession`).
+    Swapping one movement swaps its partner too (`pairPartnerReplacement`, undone together via
+    `swapLinked`); skipping one skips both. Live sessions only.
   - `MAX_SETS_BY_FOCUS` / `workSetRange(ex, focus)` — the ceiling, by focus and main-lift vs
     accessory (Strength / Muscle main lifts up to 6; Tone / General /
     Endurance up to 4). Full adds a set to the main lifts of the strength and muscle focuses
