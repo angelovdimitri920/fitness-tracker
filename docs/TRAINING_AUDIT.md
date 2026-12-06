@@ -343,3 +343,9 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 - **The combined machine listing counts as both movements.** It can't be added while either movement is waiting to be restored.
 - **Chest-fly substitutes.** W, T, Y and I flies (upper-back work) are rejected. A cable fly named for its bench-press angle is accepted.
 - **Short exercises don't promise load.** With fewer than three work sets the card keeps the rep aim and says weight goes up only with 3+ work sets, matching the progression rule.
+
+### December 6, 2026 (later): Codex review round 6 on PR #13
+
+- **Adding the combined machine listing** adds the missing movement with its partner, never a third card for the same machine.
+- **Manual supersets** can't include a same-machine pair member, so the pair stays back to back (automatic supersets already skipped them).
+- **Coarse stacks keep progressing.** When the next setting needs more than the top of the range, the aim rises one rep per session at the same load until it reaches the count that earns the next setting. Effort and the +10 % load cap are unchanged.

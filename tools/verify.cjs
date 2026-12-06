@@ -2127,6 +2127,42 @@ let server, browser;
         const aim=(document.querySelector('#exCard_'+li+' .sugg-aim')||{}).textContent||'';
         check(/3\+ work sets/.test(aim)&&!/add weight/.test(aim),'2-set card: '+aim); }
     });
+    test('Codex round 6: combined listing add, manual supersets on pairs, coarse-stack aim', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const adjacent=g=>{ const a=names(g).indexOf(pd), b=names(g).indexOf(rd); return a>=0&&b>=0&&Math.abs(g.exOrder.indexOf(a)-g.exOrder.indexOf(b))===1; };
+      // R6-1: adding the combined listing to a started workout never adds a third card.
+      let [k,g]=live('pull'); Object.assign(g.exercises[0].sets[0],{weight:'100',reps:'10',done:true}); buildTodayWorkout();
+      const n1=names(g).join('|'); addExerciseToToday(combo); check(names(g).join('|')===n1,'combined add duplicated: '+names(g));
+      [k,g]=live('push'); Object.assign(g.exercises[0].sets[0],{weight:'100',reps:'10',done:true}); buildTodayWorkout();
+      check(!names(g).includes(pd),'fixture: push already has the pec deck');
+      addExerciseToToday(combo); buildTodayWorkout();
+      check(!names(g).includes(combo)&&names(g).includes(pd)&&names(g).includes(rd)&&adjacent(g),'combined add on push: '+names(g));
+      // R6-2: pair members are neither offered nor accepted as manual superset partners.
+      [k,g]=live('pull'); const a=names(g).indexOf(pd), cu=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n));
+      check(cu>=0,'fixture: no plain slot'); openLinkModal(cu);
+      check(!/Pec Deck|Rear Delt \(Rear\)/.test(el('supersetLinkBody').innerHTML),'pair offered as a superset partner');
+      closeModal('supersetLinkModal'); linkSuperset(cu,a); buildTodayWorkout();
+      check(g.supersets[cu]==null&&g.supersets[a]==null&&adjacent(g),'manual link split the pair: '+JSON.stringify(g.supersets)+' '+g.exOrder);
+      openLinkModal(a); check(/back to back/.test(el('supersetLinkBody').innerHTML),'pair card offered partners'); closeModal('supersetLinkModal');
+      // R6-3: on a coarse stack the aim climbs toward the reps that earn the next setting.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(reps,date)=>{ const x={...history(date,reps.map(n=>({...set(100,n),targetReps:12,repTop:12})),le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:12,plannedWorkSets:3}); return x; };
+      S.history=[h([12,12,12],'2026-09-29')]; let p=getProgression(le,10,3,1);
+      check(p.weight===100&&p.reps===13,'aim after 3×12: '+JSON.stringify(p));
+      S.history=[h([16,16,16],'2026-09-29')]; p=getProgression(le,10,3,1);
+      check(p.weight===100&&p.reps===17,'aim after 3×16: '+JSON.stringify(p));
+      S.history=[h([17,17,17],'2026-09-29')]; p=getProgression(le,10,3,1);
+      check(p.weight===110,'17 did not earn the next setting: '+JSON.stringify(p));
+      k=liveReset('lower'); S.weekFocus='general'; getActiveGym().loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      S.history=[h([12,12,12],'2026-09-29')]; buildTodayWorkout(); g=GS(k); const li=names(g).indexOf(le);
+      check(li>=0,'fixture: lower lacks '+le); if(li>=0){
+        const aim=(document.querySelector('#exCard_'+li+' .sugg-aim')||{}).textContent||'', wk=g.exercises[li].sets.filter(isStraightWorkSet);
+        check(/Aim: 13\+ reps/.test(aim)&&/17 on all sets/.test(aim),'card aim: '+aim);
+        check(wk.length>=3&&wk.every(s=>Number(s.reps)===13),'prefilled reps: '+wk.map(s=>s.reps)); }
+      getActiveGym().loading=keep;
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();

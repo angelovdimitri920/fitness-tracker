@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 266 PASS, 0 failures, 0 browser errors. Rounds 1–5 are fixed (§9–§13). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 267 PASS, 0 failures, 0 browser errors. Rounds 1–6 are fixed (§9–§14). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -290,3 +290,15 @@ All fixes below are covered by the test "Codex round 5: reserved partner picks, 
 | R5-5 | **No load promise below three work sets.** `loadProgressCaption` takes the card's work-set count. Below `MIN_WORK_SETS` it says "weight goes up only with 3+ work sets" and the rep aim stays. |
 
 `npm test`: 266 PASS, 0 failures, 0 browser errors.
+
+## 14. Codex round 6 on `9caf8c6`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 6: combined listing add, manual supersets on pairs, coarse-stack aim".
+
+| # | Fix |
+| --- | --- |
+| R6-1 | **The combined listing is added as its movements.** In a gym workout, `addExerciseToToday` turns "Rear Delt / Pec Fly Machine" into whichever mode is missing, and `ensurePairPartnersInSession` adds its partner beside it. If both modes are already there, it says the machine is already in the workout and changes nothing. |
+| R6-2 | **Manual supersets leave pairs alone.** As with automatic supersets, pair members are not offered in the manual link sheet, and `linkSuperset` refuses them. A pair card's own sheet explains that the pair runs back to back. |
+| R6-3 | **The aim climbs on a coarse stack.** Once the top of the range is reached and no ordinary step fits, `getProgression` keeps adding one rep at the same load until it reaches `repsToEarnLoad`. On a 10-lb stack at 100 lb: 3×12 → aim 13, 3×16 → aim 17, 3×17 → 110 lb. |
+
+`npm test`: 267 PASS, 0 failures, 0 browser errors.

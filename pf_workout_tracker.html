@@ -4840,8 +4840,11 @@ if(lastSession){
     var nextW=earnedNextWeight(exName,lastSession,focus);
     if(nextW>lastW) return {weight:nextW,reps:rule.floor,sets:targetSets,badge:'prog',
       msg:'+'+toDisplayWeight(nextW-lastW)+' '+getWeightUnit()};
-    // Fixed or coarse loads can still progress through reps at the same setting.
-    if(lastR<Math.max(rule.ceil,isHomeMode()?20:rule.ceil))
+    // Fixed or coarse loads can still progress through reps at the same setting. On a
+    // coarse stack the aim keeps climbing toward the reps that earn the next setting
+    // (Codex R6-3), so following the aim leads to the load increase.
+    var _thr=hasHeavierSetting(exName,lastW)?repsToEarnLoad(exName,lastW,focus,Number(lastSession.repTop)||rule.ceil,lastSession.easy):0;
+    if(lastR<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_thr))
       return {weight:lastW,reps:lastR+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
   }
   // Double progression inside the range: same load, aim one rep past the weakest set of a
@@ -9498,6 +9501,17 @@ function addExerciseToToday(name){
   if(!S.sessions[k]) S.sessions[k]={};
   var g=S.sessions[k][key]; if(!g){showToast('Open today\'s workout first');return;}
   if(!isLiveSession(k)&&key==='gym'){showToast('This workout is saved — add exercises to a current workout');return;}
+  // A combined machine listing is its two movements (Codex R6-1): add the missing one, whose
+  // partner then joins it, never a third card for the same machine.
+  var _cmp=key==='gym'&&machinePairOf(name);
+  if(_cmp&&_cmp.combined){
+    var _have=(getRenderedExList(k)||[]).map(function(e){return e.n;});
+    if(_cmp.pair.modes.every(function(m){return _have.indexOf(m)>=0;})){showToast('That machine is already in this workout');return;}
+    var _eq=_exLibGymEquipment().equipment;
+    var _miss=_cmp.pair.modes.filter(function(m){return _have.indexOf(m)<0&&isExerciseAvailable(m,_eq);});
+    if(!_miss.length){showToast(name+' needs equipment this gym doesn\'t have');return;}
+    name=_miss[0];
+  }
   if((getRenderedExList(k)||[]).some(function(e){return e.n===name;})){showToast('Already in this workout');return;}
   if(key==='gym'){ var _rs=_reservedFor(g,k,name); if(_rs){ showToast('Reset the swap that replaced '+_rs+' first');return; } }
   if(!isExerciseAvailable(name,_exLibGymEquipment().equipment)){showToast(name+' needs equipment this gym doesn\'t have');return;}
@@ -28538,9 +28552,13 @@ function dismissSmartNote(k){
 }
 
 
+// Same-machine pair movements run back to back, so neither joins a superset (Codex R6-2),
+// matching computeAutoSupersets.
+function _ssPairMember(k,i){ var e=(getRenderedExList(k)||[])[i]; return !!(e&&machinePairOf(e.n)); }
 function linkSuperset(ei,partnerEi){
   var k=dKey(vDate);
   if(!S.sessions[k]||!GS(k)) return;
+  if(_ssPairMember(k,ei)||_ssPairMember(k,partnerEi)){ showToast('Machine pairs run back to back, so they can\'t be supersetted'); return; }
   // Power focus warning  --  show confirm modal instead of linking immediately
   if(S.weekFocus==='power'){
     _pendingSupersetEi=ei; _pendingSupersetPartner=partnerEi;
@@ -28595,7 +28613,7 @@ function unlinkSuperset(ei){
   buildTodayWorkout();
   showToast('Superset unlinked');
 }
-function openLinkModal(ei){var k=dKey(vDate);var exs=getRenderedExList(k);if(!exs.length)return;var ss=GS(k)&&GS(k).supersets||{};var cp=ss[ei];var modal=el('supersetLinkModal'),body=el('supersetLinkBody'),ttl=el('supersetLinkTitle');if(!modal||!body)return;var myName=exs[ei]?exs[ei].n:'Exercise';if(ttl)ttl.textContent='Superset: '+myName;if(cp!==undefined){var pn=exs[cp]?exs[cp].n:'Exercise';body.innerHTML='<div style="text-align:center;padding:8px 0"><div style="font-size:13px;color:#e2e8f0;margin-bottom:12px">Supersetted with <strong style="color:#a78bfa">'+escapeHtml(pn)+'</strong></div><button onclick="unlinkSuperset('+ei+')" class="btn btn-d bsm bfw" style="width:100%">Unlink Superset</button></div>';}else{var opts='';exs.forEach(function(ex,li){if(li===ei||ss[li]!==undefined)return;var en=ex.n;opts+='<div onclick="linkSuperset('+ei+','+li+')" style="padding:10px 12px;border:1px solid var(--b2);border-radius:9px;margin-bottom:6px;cursor:pointer;background:var(--s2)"><div style="font-size:13px;color:#e2e8f0">'+escapeHtml(en)+'</div></div>';});var fp=getFocusParams(); var defRest=Math.round((fp.rest||60)/2);
+function openLinkModal(ei){var k=dKey(vDate);var exs=getRenderedExList(k);if(!exs.length)return;var ss=GS(k)&&GS(k).supersets||{};var cp=ss[ei];var modal=el('supersetLinkModal'),body=el('supersetLinkBody'),ttl=el('supersetLinkTitle');if(!modal||!body)return;var myName=exs[ei]?exs[ei].n:'Exercise';if(ttl)ttl.textContent='Superset: '+myName;if(cp!==undefined){var pn=exs[cp]?exs[cp].n:'Exercise';body.innerHTML='<div style="text-align:center;padding:8px 0"><div style="font-size:13px;color:#e2e8f0;margin-bottom:12px">Supersetted with <strong style="color:#a78bfa">'+escapeHtml(pn)+'</strong></div><button onclick="unlinkSuperset('+ei+')" class="btn btn-d bsm bfw" style="width:100%">Unlink Superset</button></div>';}else{var opts='';if(!_ssPairMember(k,ei))exs.forEach(function(ex,li){if(li===ei||ss[li]!==undefined||_ssPairMember(k,li))return;var en=ex.n;opts+='<div onclick="linkSuperset('+ei+','+li+')" style="padding:10px 12px;border:1px solid var(--b2);border-radius:9px;margin-bottom:6px;cursor:pointer;background:var(--s2)"><div style="font-size:13px;color:#e2e8f0">'+escapeHtml(en)+'</div></div>';});var fp=getFocusParams(); var defRest=Math.round((fp.rest||60)/2);
   var curOverride=GS(k)&&GS(k).supersetRestOverride;
   var restField='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--b1)">'+
     '<div style="font-family:\'DM Mono\',monospace;font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:6px">SUPERSET REST (SECONDS)</div>'+
@@ -28607,7 +28625,7 @@ function openLinkModal(ei){var k=dKey(vDate);var exs=getRenderedExList(k);if(!ex
     '</div>'+
     '<div style="font-size:10px;color:var(--mu);margin-top:4px">Rest fires after each complete round</div>'+
     '</div>';
-  body.innerHTML=(opts||'<div style="color:var(--mu);text-align:center;padding:12px">No exercises available</div>')+restField;}openModal('supersetLinkModal');}
+  body.innerHTML=(opts||'<div style="color:var(--mu);text-align:center;padding:12px">'+(_ssPairMember(k,ei)?'This machine pair runs back to back, so it isn\'t supersetted':'No exercises available')+'</div>')+restField;}openModal('supersetLinkModal');}
 function updateSupersetHighlight(k){
   var gym=GS(k);
   if(!gym) return;
