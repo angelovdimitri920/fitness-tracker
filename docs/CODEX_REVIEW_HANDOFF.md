@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 258 PASS, 0 failures, 0 browser errors. No review rounds have been done on this PR yet.
+**Status (Dec 6, 2026):** `npm test` gives 261 PASS, 0 failures, 0 browser errors. Round 1 (F1–F11 on `f197bfc`) is fixed; see §9. Line numbers in §3 are for `5d25033` and have shifted since; search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -201,3 +201,26 @@ node tools/serve.js 8753             # http://localhost:8753/pf_workout_tracker.
    - The card shows "150 lbs × 8–12 reps · Aim 11+".
    - With 150 × 12/12/12, it shows 155 and Aim 8+.
 6. **Switcher:** the picked option turns green.
+
+## 9. Codex round 1 on `f197bfc`: fixed (don't re-report unless still broken)
+
+| # | Fix | Test |
+| --- | --- | --- |
+| F1 | The focus-switch conversion uses `repeatableE1` (the weakest set at the working load). 25/12/12 now gives the same load as 12/12/12. | "Codex F1/F8" |
+| F2 | `remapPlanMeta` carries supersets, order and notes by name when the fresh list changes. Links touching a pair are dropped. Set data on a combined card becomes a note on the first movement. `enforceMachinePairs` runs only for live plans. | "Codex F2–F5/F11" |
+| F3 | `reconcilePairOrder` runs after partner insertion, on every live render and after a drag (the dragged card is the anchor). A swap to a combined listing becomes its first movement plus the partner. A combined card beside its own movements is dropped. A movement swapped out is not re-added. On undo, `dropSwapPartners` removes an unworked partner the swap added: it is popped if it is the last entry, otherwise marked skipped. | same |
+| F4 | Mid-workout cardio is emitted at the start of the next card, and held while the previous and next cards form a pair. | same; DOM order checked over 4 splits × 3 focuses × 2 lengths |
+| F5 | `doSwap` keeps an edited count as `workSetOverride`, with the slot's `workSetBase`. | same |
+| F6 | `repRange` no longer excludes swaps. | "Codex F6/F7/F9/F10" |
+| F7 | A session holding any `repTop` is judged against it on every set. | same |
+| F8 | A session with fewer than three completed sets doesn't replace an earlier qualifying one (`getLastExSession(…, minSets)`), unless it shows a higher repeatable estimate. | "Codex F1/F8" |
+| F9 | `getProgression` clamps a ranged aim to the floor, so the card and the prefilled reps agree. Lower typed reps are that day's log. The older "set edits stay…" test now expects 6, not 5, on Muscle 6–10. | "Codex F6/F7/F9/F10" |
+| F10 | `earnedNextWeight` is shared by the suggestion, the toast and the saved summary. At the equipment cap the card says "heaviest setting · keep adding reps". | same |
+| F11 | Completion uses a block's `duration` / `defaultDur` before the plan's minutes. | "Codex F2–F5/F11" |
+
+The training-evidence wording now separates ACSM 2009's novice range from the app's choice; see `docs/TRAINING_AUDIT.md`.
+
+**Judgement calls in this round** (flag if you disagree):
+- **F9:** a lower typed rep count is treated as that day's log, not as a standing target.
+- **F3:** a partner that can't be removed cleanly on undo is marked skipped rather than re-indexing the session.
+- **F8:** a short session at a heavier repeatable estimate still wins over the older session.

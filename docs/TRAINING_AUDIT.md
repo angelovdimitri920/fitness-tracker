@@ -284,4 +284,23 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 - **Card.** Loaded lifts show the focus range ("150 lbs × 8–12 reps", "4×8–12") plus today's aim ("Aim: 11+ reps each set · 12 on all sets → add weight · 1–3 reps in reserve"). Rep inputs are prefilled with the aim. Bodyweight, level gear, timed holds, assisted machines and strength-program lifts keep their own targets (`repRangeApplies`).
 - **Rule.** Each open work set stores `repTop` (the range ceiling) beside `targetReps` (the aim); both are saved to history. Load goes up only when every completed straight work set reaches `repTop` at one weight (`summarizeWorkSets` → `ceilingHit`), then the aim returns to the floor. Otherwise the load holds and the aim is the weakest set + 1, kept within the range (a set at RPE ≥ 9.5 holds the aim). Reps two or more past the top still convert to extra load (capped at +10 %).
 - **History.** Sets saved before this have no `repTop` and keep the contract they were trained under: meeting the single target earned the increase. The athlete's backup therefore produces the same next weights as before (bench 160); ranges take over from the next saved session.
-- **Evidence.** Plotkin et al. 2022 (PeerJ 10:e14142): adding reps and adding load gave similar strength and hypertrophy over 8 weeks in trained lifters. Schoenfeld et al. 2021 (Sports 9:32): hypertrophy is similar across a wide load spectrum when sets are taken close to failure; heavier loads favour 1RM. ACSM 2026 Position Stand: strength favours ≥ 80 % 1RM, consistency matters most; ACSM 2009 lists 8–12 reps for novice/intermediate general training. General keeps 8–12.
+- **Evidence.** Plotkin et al. 2022 (PeerJ 10:e14142): adding reps and adding load gave similar strength and hypertrophy over 8 weeks in trained lifters. Schoenfeld et al. 2021 (Sports 9:32): hypertrophy is similar across a wide load spectrum when sets are taken close to failure; heavier loads favour 1RM. ACSM 2026 Position Stand: strength favours ≥ 80 % 1RM, consistency matters most; ACSM 2009 gives 8–12 RM as the novice starting range and allows broader loading for intermediate lifters. Keeping 8–12 for General is the app's choice for a general-purpose focus, not a claim that it is optimal. The all-sets threshold, the one-session Epley surplus and the step after a focus switch are app rules: the cited research supports progressing by reps or by load, not these specific rules over alternatives.
+
+### December 6, 2026 (later): Codex review round 1 on PR #13
+
+- **Focus switch.** The conversion uses a repeatable estimate (`repeatableE1`: the weakest set at the working load), so one outlier set can't inflate the new load. A session with fewer than three completed work sets no longer replaces an earlier qualifying session as the reference (`getLastExSession(…, minSets)`).
+- **One next step.** `earnedNextWeight` drives the suggestion, the in-workout toast and the saved summary, including the rep-surplus jump. At the equipment's top step the card says "heaviest setting · keep adding reps".
+- **Ranges.**
+  - Ordinary swaps keep the range and `repTop`.
+  - A session holding any ranged set is judged against that range on every set.
+  - The aim never sits below the range floor. A lower typed rep count is that day's log, not a standing target.
+- **Pairs.**
+  - When pairs change a fresh plan's list, its index-keyed links, order and notes are remapped by name (`remapPlanMeta`). A link touching a pair movement is dropped.
+  - Set data on a combined card becomes a note on the first movement, not a load for both.
+  - A combined card beside its own movements is dropped. A swap to a combined listing becomes its movements.
+  - Separated pairs are rejoined in the visual order, on render and on drag (`reconcilePairOrder`).
+  - A movement swapped out isn't re-added, and undoing a swap takes back the partner it added (`dropSwapPartners`).
+  - Mid-workout cardio waits until after a pair.
+  - Pairs are completed only on live plans.
+- **Set edits.** A swap keeps an edited set count as an edit (`workSetBase` / `workSetOverride`), so a superset partner isn't padded.
+- **Completion.** Uses a cardio block's own minutes before the plan's.
