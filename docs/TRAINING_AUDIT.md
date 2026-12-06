@@ -336,3 +336,10 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 - **Logged partners keep the swap.** Resetting a swap is refused when a partner it added has logged work.
 - **Pair replacements are judged by name.** A row, press, squat, lunge or deadlift never stands in for a fly, rear-delt, adductor or abductor machine, even if it lists those muscles.
 - **The caption's rep count is the real one.** It is computed from the same rule that raises the weight, so "N on all sets → add weight" is exactly the count that earns the next setting.
+
+### December 6, 2026 (later): Codex review round 5 on PR #13
+
+- **Automatic pair replacements respect pending resets.** A partner is never replaced by an exercise that an earlier swap will bring back.
+- **The combined machine listing counts as both movements.** It can't be added while either movement is waiting to be restored.
+- **Chest-fly substitutes.** W, T, Y and I flies (upper-back work) are rejected. A cable fly named for its bench-press angle is accepted.
+- **Short exercises don't promise load.** With fewer than three work sets the card keeps the rep aim and says weight goes up only with 3+ work sets, matching the progression rule.

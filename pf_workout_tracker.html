@@ -3934,8 +3934,10 @@ function repsToEarnLoad(name,weight,focus,top,easy){
   }
   return 0;
 }
-function loadProgressCaption(name,weight,focus,top){
+function loadProgressCaption(name,weight,focus,top,workSets){
   if(!hasHeavierSetting(name,weight)) return 'heaviest setting · keep adding reps';
+  // Load only rises from a full session (summarizeWorkSets: at least MIN_WORK_SETS work sets).
+  if(workSets!=null&&workSets<MIN_WORK_SETS) return 'weight goes up only with '+MIN_WORK_SETS+'+ work sets';
   var r=repsToEarnLoad(name,weight,focus,top,false);
   var re=S.prefs&&S.prefs.trackRPE?repsToEarnLoad(name,weight,focus,top,true):0;
   var easyNote=re&&(!r||re<r)?' · '+re+' if every set is RPE 7 or easier':'';
@@ -7551,7 +7553,8 @@ if(repRange){
   suggLine='<div class="sugg">🎯 Target: '+toDisplayWeight(suggWeight)+' '+getWeightUnit()+' × '+repRange[0]+'–'+repRange[1]+' reps</div>'+
     '<div class="sugg-aim" style="font-size:11px;color:var(--mu);margin-top:2px">Aim: <b style="color:var(--tx)">'+_aimN+'+ reps</b> each set · '+
     // At the equipment's top step there is no heavier load to earn: say so.
-    loadProgressCaption(ex.n,Number(suggWeight)||0,getWorkoutFocus(k),repRange[1])+
+    loadProgressCaption(ex.n,Number(suggWeight)||0,getWorkoutFocus(k),repRange[1],
+      (exD.sets||[]).filter(isStraightWorkSet).length||Number(ex.sets)||MIN_WORK_SETS)+
     ' · 1–3 reps in reserve</div>';
 }else{
 var progressHint=lastSession&&lastSession.allCompleted&&prog.badge!=='prog'?' · meet every work-set target at the same load to progress':'';
@@ -9671,7 +9674,8 @@ function doSwap(idx,name,target){
     }
     if(_pd&&_inPairSwap(gym,_pi)){ showToast('Reset the earlier machine swap first');return; }
     if(_pd){
-      _pDest=pairPartnerReplacement(_src.partner,rendered.map(function(e){return e.n;}).concat([name]));
+      // Never a name an earlier reset will bring back (Codex R5-1).
+      _pDest=pairPartnerReplacement(_src.partner,rendered.map(function(e){return e.n;}).concat([name],reservedSwapNames(gym,k)));
       if(!_pDest){ showToast('No other '+pairMovementLabel(_src.partner)+' exercise is available. Skip both instead.'); return; }
     }
   }
@@ -9696,14 +9700,17 @@ function doSwap(idx,name,target){
 // Matched against the exercise NAME only (the movement it is), never its muscle text: a
 // row lists the rear delts and a sumo squat the adductors, but neither is that movement.
 var PAIR_MOVEMENT_MATCH={
-  'Pec Deck / Fly Machine':{label:'chest fly',re:/\b(?:fly|flye|flyes|flys|crossover)\b/i,not:/rear|reverse|\by-fly|press|row/i},
+  // W/T/Y/I-flies are upper-back work. "Bench Press Angle" names a cable angle, not a press,
+  // so pressing is judged on the name outside its parentheses (notBase).
+  'Pec Deck / Fly Machine':{label:'chest fly',re:/\b(?:fly|flye|flyes|flys|crossover)\b/i,not:/rear|reverse|\b[wtyi][- ]fl(?:y|ies)\b/i,notBase:/press|row/i},
   'Pec Fly / Rear Delt (Rear)':{label:'rear-delt',re:/rear[- ]?delt|reverse (?:pec |cable |dumbbell )?fly|face pull/i,not:/row|press|squat|deadlift/i},
   'Seated Hip Adduction Machine':{label:'hip adductor',re:/adduct|copenhagen/i,not:/abduct|squat|lunge|deadlift/i},
   'Seated Hip Abduction Machine':{label:'hip abductor',re:/abduct|clamshell|band(?:ed)? (?:lateral )?walk|lateral (?:band )?walk|monster walk|fire hydrant|side[- ]lying (?:hip|leg) raise/i,not:/adduct|squat|lunge|deadlift/i}
 };
 function isPairSubstitute(mode,name){
   var m=PAIR_MOVEMENT_MATCH[mode];
-  return !!(m&&name&&!machinePairOf(name)&&m.re.test(name)&&!(m.not&&m.not.test(name)));
+  var base=String(name||'').replace(/\([^)]*\)/g,' ');
+  return !!(m&&name&&!machinePairOf(name)&&m.re.test(name)&&!(m.not&&m.not.test(name))&&!(m.notBase&&m.notBase.test(base)));
 }
 function pairMovementLabel(name){ return (PAIR_MOVEMENT_MATCH[name]||{}).label||name; }
 function pairPartnerReplacement(partner,usedNames){
@@ -9786,9 +9793,10 @@ function reservedSwapNames(g,k){
 function _reservedFor(g,k,name,ownIdx){
   var own=ownIdx!=null&&g&&g.swapOriginals&&g.swapOriginals[ownIdx]&&g.swapOriginals[ownIdx].n;
   var res=reservedSwapNames(g,k).filter(function(n){return n!==own;});
-  var mp=machinePairOf(name), partner=mp&&!mp.combined?mp.partner:null;
+  // A combined listing stands for both modes, so either reserved mode blocks it (Codex R5-2).
+  var mp=machinePairOf(name), also=mp?(mp.combined?mp.pair.modes:[mp.partner]):[];
   if(res.indexOf(name)>=0) return name;
-  if(partner&&res.indexOf(partner)>=0) return partner;
+  var hit=also.find(function(n){return res.indexOf(n)>=0;}); if(hit) return hit;
   return null;
 }
 function _slotLogged(d){ return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(s){return s.done;})); }
@@ -9817,7 +9825,10 @@ function undoSwap(idx){
   // Restoring must not duplicate an exercise another card already holds (Codex R4-1).
   var _back=[idx].concat(j!=null&&S.swaps[swapKeyOf(k,j)]?[j]:[]), _leaving=_back.concat(_app);
   var _clash=_back.map(function(i){return g.swapOriginals&&g.swapOriginals[i]&&g.swapOriginals[i].n;}).filter(Boolean)
-    .find(function(n){ return (g.exList||[]).some(function(e,i){return _leaving.indexOf(i)<0&&e&&e.n===n;}); });
+    .find(function(n){ return (g.exList||[]).some(function(e,i){
+      if(_leaving.indexOf(i)>=0||!e) return false;
+      var mp=machinePairOf(e.n); return e.n===n||!!(mp&&mp.combined&&mp.pair.modes.indexOf(n)>=0);
+    }); });
   if(_clash){ showToast(_clash+' is already in this workout, so this swap has to stay.');return; }
   _restoreSlot(k,g,idx);
   if(j!=null){

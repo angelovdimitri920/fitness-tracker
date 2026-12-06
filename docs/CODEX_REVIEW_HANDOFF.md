@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 265 PASS, 0 failures, 0 browser errors. Rounds 1–4 are fixed (§9–§12). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 266 PASS, 0 failures, 0 browser errors. Rounds 1–5 are fixed (§9–§13). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -276,3 +276,17 @@ All fixes below are covered by the test "Codex round 4: reserved swap originals,
 | R4-4 | **The caption asks the progression rule.** `repsToEarnLoad` runs `earnedNextWeight` on every set at the top of the range and above. The caption names the first count that earns more load. On a 10-lb stack at 100 lb, that is 17, not 14. With RPE tracking on, it also names the easier count earned when every set is RPE 7 or below. |
 
 `npm test`: 265 PASS, 0 failures, 0 browser errors.
+
+## 13. Codex round 5 on `b62d19c`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 5: reserved partner picks, combined listings, chest-fly names, short-set caption".
+
+| # | Fix |
+| --- | --- |
+| R5-1 | **The automatic partner pick skips reserved names.** `doSwap` passes `reservedSwapNames` to `pairPartnerReplacement` as used names. If nothing else qualifies, the swap is refused and both machine cards stay. |
+| R5-2 | **A combined listing reserves both modes.** `_reservedFor` treats a combined listing as both of its modes, so the library add, swaps and Repeat Last Session refuse it while either mode is pending. The undo clash check also treats a combined card already in the session as holding both modes. |
+| R5-3 | **W, T, Y and I flies are not chest flies.** The chest-fly exclude list now rejects `TRX W-Fly`, `TRX T-Fly` and the like (upper-back work). |
+| R5-4 | **Bench Press Angle is accepted.** The press and row exclusion (`notBase`) is tested on the name with its parentheses removed, so `Cable Pec Fly (Bench Press Angle)` qualifies and presses are still rejected. |
+| R5-5 | **No load promise below three work sets.** `loadProgressCaption` takes the card's work-set count. Below `MIN_WORK_SETS` it says "weight goes up only with 3+ work sets" and the rep aim stays. |
+
+`npm test`: 266 PASS, 0 failures, 0 browser errors.

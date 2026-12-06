@@ -2095,6 +2095,38 @@ let server, browser;
       check(/^12 on all sets → add weight$/.test(loadProgressCaption(le,100,'general',12))&&earn(12)>100,'fine stack: '+loadProgressCaption(le,100,'general',12));
       gym.loading=keep;
     });
+    test('Codex round 5: reserved partner picks, combined listings, chest-fly names, short-set caption', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const avail=n=>isExerciseAvailable(n,getActiveGym().equipment);
+      // R5-1: the automatic partner never takes a name an earlier reset will restore.
+      let [k,g]=live('pull'); const crf='Cable Reverse Fly (Bilateral)';
+      check(avail(crf)&&isPairSubstitute(rd,crf),'fixture: '+crf+' unavailable');
+      addExerciseToToday(crf); const ci=names(g).indexOf(crf); check(ci>=0,'fixture: library add failed');
+      doSwap(ci,'Dumbbell Front Raise','Shoulders'); check(names(g)[ci]==='Dumbbell Front Raise','fixture: front-raise swap');
+      doSwap(names(g).indexOf(pd),'Dumbbell Lateral Raises','Shoulders');
+      check(!names(g).includes(crf),'partner pick took a reserved original: '+names(g));
+      undoSwap(ci); check(names(g)[ci]===crf&&!names(g).filter((n,i,a)=>a.indexOf(n)!==i).length,'earlier reset blocked: '+names(g));
+      // R5-2: a combined listing is refused while either mode is reserved; undo sees an old combined card.
+      [k,g]=live('pull'); doSwap(names(g).indexOf(pd),'Dumbbell Lateral Raises','Shoulders'); const s2=names(g).join('|');
+      check(_reservedFor(g,k,combo)===pd||_reservedFor(g,k,combo)===rd,'combined listing not reserved');
+      addExerciseToToday(combo); check(names(g).join('|')===s2,'combined listing added: '+names(g));
+      [k,g]=live('pull'); const a2=names(g).indexOf(pd); doSwap(a2,'Dumbbell Lateral Raises','Shoulders');
+      g.exList.push({n:combo,t:'',sets:3,reps:12,rest:60,p:2,added:true}); g.exercises[g.exList.length-1]={sets:[]}; g.exOrder.push(g.exList.length-1);
+      const s3=names(g).join('|'); undoSwap(a2); check(names(g).join('|')===s3,'undo restored modes beside a combined card: '+names(g));
+      // R5-3 / R5-4: chest-fly names.
+      for(const n of ['TRX W-Fly','TRX T-Fly','TRX Y-Fly','Reverse Pec Deck','Incline Dumbbell Press','Seated Cable Row']) check(!isPairSubstitute(pd,n),n+' accepted as a chest fly');
+      for(const n of ['Cable Pec Fly (Bench Press Angle)','Dumbbell Chest Fly','Cable Incline Fly','Single-Arm Cable Crossover']) check(isPairSubstitute(pd,n),n+' refused as a chest fly');
+      // R5-5: fewer than three work sets never promise load.
+      const le='Leg Extension Machine';
+      check(/3\+ work sets/.test(loadProgressCaption(le,100,'general',12,2))&&!/add weight/.test(loadProgressCaption(le,100,'general',12,2)),'2-set caption: '+loadProgressCaption(le,100,'general',12,2));
+      check(/add weight/.test(loadProgressCaption(le,100,'general',12,3)),'3-set caption: '+loadProgressCaption(le,100,'general',12,3));
+      [k,g]=live('lower'); const li=names(g).indexOf(le); check(li>=0,'fixture: lower lacks '+le); if(li>=0){
+        const wk=()=>g.exercises[li].sets.map((s,i)=>i).filter(i=>isStraightWorkSet(g.exercises[li].sets[i]));
+        while(wk().length>2) removeExtraSet(li,wk().pop()); buildTodayWorkout();
+        const aim=(document.querySelector('#exCard_'+li+' .sugg-aim')||{}).textContent||'';
+        check(/3\+ work sets/.test(aim)&&!/add weight/.test(aim),'2-set card: '+aim); }
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();
