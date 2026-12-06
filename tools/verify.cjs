@@ -2163,6 +2163,48 @@ let server, browser;
         check(wk.length>=3&&wk.every(s=>Number(s.reps)===13),'prefilled reps: '+wk.map(s=>s.reps)); }
       getActiveGym().loading=keep;
     });
+    test('Codex round 7: template links on pairs, combined Repeat Last, add beside a swap, above-range aims', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const adj=(g,a,b)=>{ const i=names(g).indexOf(a), j=names(g).indexOf(b); return i>=0&&j>=0&&Math.abs(g.exOrder.indexOf(i)-g.exOrder.indexOf(j))===1; };
+      // R7-1: a template link on a pair movement is dropped; unrelated links stay.
+      let k=liveReset('pull'); S.weekFocus='general';
+      S.workoutTemplates=[{id:'t7',name:'Old',exercises:[{n:'Dumbbell Bicep Curls',t:'',sets:3,reps:10,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'',sets:3,reps:10,rest:60,p:2},
+        {n:rd,t:'',sets:3,reps:12,rest:60,p:2},{n:pd,t:'',sets:3,reps:12,rest:60,p:2},{n:'Lat Pull-Down Machine',t:'',sets:3,reps:10,rest:75,p:1},{n:'Leg Extension Machine',t:'',sets:3,reps:12,rest:60,p:2}],
+        supersets:{0:3,3:0,4:5,5:4}}];
+      applyWorkoutTemplate('t7'); let g=GS(k);
+      check(g.supersets[0]==null&&g.supersets[3]==null&&g.supersets[4]===5&&g.supersets[5]===4,'template links: '+JSON.stringify(g.supersets));
+      const seq=Array.from(document.querySelectorAll('#wContent .exrow')).map(e=>(g.exList[Number((e.id.match(/exCard_(\d+)/)||[])[1])]||{}).n);
+      check(Math.abs(seq.indexOf(pd)-seq.indexOf(rd))===1,'template split the pair: '+seq.join(' > '));
+      // R7-2: an old combined entry reuses the hip pair and doesn't prefill either movement.
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      check(machinePairOf(hc)&&machinePairOf(hc).combined,'fixture: '+hc+' is not a combined listing');
+      k=liveReset('lower'); S.weekFocus='general';
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); g=GS(k);
+      check(names(g).includes(ad)&&names(g).includes(ab),'fixture: lower lacks the hip pair: '+names(g));
+      const before=names(g).join('|'), adW=JSON.stringify(g.exercises[names(g).indexOf(ad)].sets.map(s=>s.weight));
+      Object.assign(g.exercises[0].sets[0],{weight:'135',reps:'8',done:true}); buildTodayWorkout();
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(names(g).join('|')===before&&!names(g).includes(hc),'Repeat Last added a combined card: '+names(g));
+      check(JSON.stringify(g.exercises[names(g).indexOf(ad)].sets.map(s=>s.weight))===adW,'combined load prefilled a mode');
+      // R7-3: adding the combined listing next to an unrelated pending swap shows both modes.
+      [k,g]=live('push'); const lr=names(g).findIndex(n=>/Lateral Raise/i.test(n)&&!/Cable/.test(n));
+      check(lr>=0,'fixture: push lacks a lateral raise'); if(lr>=0){
+        doSwap(lr,'Cable Lateral Raise','Shoulders'); check(names(g)[lr]==='Cable Lateral Raise','fixture: swap');
+        addExerciseToToday('Rear Delt / Pec Fly Machine'); g=GS(k);
+        check(names(g).includes(pd)&&names(g).includes(rd)&&adj(g,pd,rd)&&names(g)[lr]==='Cable Lateral Raise','add beside a swap: '+names(g)); }
+      // R7-4: above-range aims come from the weakest set; hard or missed sessions hold.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(reps,aim,rpe)=>{ const x={...history('2026-09-29',reps.map((n,i)=>({...set(100,n),targetReps:aim,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})),le),trainingFocus:'general'};
+        Object.assign(x.exercises[0],{targetReps:aim,plannedWorkSets:3}); return x; };
+      const aim=(reps,a,rpe)=>{ S.history=[h(reps,a,rpe)]; const p=getProgression(le,10,3,1); return p.weight+'×'+p.reps; };
+      check(aim([13,12,15],12)==='100×13','13/12/15: '+aim([13,12,15],12));
+      check(aim([14,14,14],14,9.5)==='100×14','14s at RPE 9.5: '+aim([14,14,14],14,9.5));
+      check(aim([13,13,14],14)==='100×14','13/13/14 vs 14: '+aim([13,13,14],14));
+      check(aim([10,10,10],12)==='100×11','in-range: '+aim([10,10,10],12));
+      gym.loading=keep;
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();

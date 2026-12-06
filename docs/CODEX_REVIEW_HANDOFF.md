@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 267 PASS, 0 failures, 0 browser errors. Rounds 1–6 are fixed (§9–§14). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 268 PASS, 0 failures, 0 browser errors. Rounds 1–7 are fixed (§9–§15). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -302,3 +302,16 @@ All fixes below are covered by the test "Codex round 6: combined listing add, ma
 | R6-3 | **The aim climbs on a coarse stack.** Once the top of the range is reached and no ordinary step fits, `getProgression` keeps adding one rep at the same load until it reaches `repsToEarnLoad`. On a 10-lb stack at 100 lb: 3×12 → aim 13, 3×16 → aim 17, 3×17 → 110 lb. |
 
 `npm test`: 267 PASS, 0 failures, 0 browser errors.
+
+## 15. Codex round 7 on `83e4b81`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 7: template links on pairs, combined Repeat Last, add beside a swap, above-range aims".
+
+| # | Fix |
+| --- | --- |
+| R7-1 | **Pair links are dropped on every live render.** `dropPairSupersets` removes any superset link that touches a same-machine movement, from a template or older data. Other links and set data are kept, and `reconcilePairOrder` then rejoins the pair. It runs in `buildGym` and in `ensurePairPartnersInSession`. |
+| R7-2 | **Repeat Last reuses the pair for a combined entry.** An old combined-machine log only adds a movement that is missing, whose partner then joins it. It never adds a combined card, and it prefills neither movement, because the log doesn't say which one used the load. |
+| R7-3 | **An add always shows.** If the rebuilt workout still lacks the added exercise (its list was kept as-is, for example by a pending swap), `addExerciseToToday` appends it directly. The pair partner follows, and the unrelated swap stays. |
+| R7-4 | **Above-range aims use the weakest set.** The coarse-stack rep step is the weakest completed set plus one. A hard (RPE 9.5+) or missed session above the range is capped at `repsToEarnLoad`, not the range top: 13/12/15 gives 13, 14s at RPE 9.5 hold at 14, and 13/13/14 against a 14 aim gives 14. |
+
+`npm test`: 268 PASS, 0 failures, 0 browser errors.

@@ -4836,6 +4836,9 @@ if(lastSession){
     }
     return {weight:adjusted,reps:targetReps,sets:targetSets,badge:'prev',msg:_focusChanged?'adjusted for the new focus':'adjusted for the new rep range'};
   }
+  // On a coarse stack the reps that earn the next setting can sit above the range; that
+  // count is then the aim's ceiling instead of the range top.
+  var _coarseCap=lastW>0&&hasHeavierSetting(exName,lastW)?repsToEarnLoad(exName,lastW,focus,Number(lastSession.repTop)||rule.ceil,lastSession.easy):0;
   if((lastW>0||getExType(exName)==='plate_machine')&&lastSession.ceilingHit){
     var nextW=earnedNextWeight(exName,lastSession,focus);
     if(nextW>lastW) return {weight:nextW,reps:rule.floor,sets:targetSets,badge:'prog',
@@ -4843,16 +4846,19 @@ if(lastSession){
     // Fixed or coarse loads can still progress through reps at the same setting. On a
     // coarse stack the aim keeps climbing toward the reps that earn the next setting
     // (Codex R6-3), so following the aim leads to the load increase.
-    var _thr=hasHeavierSetting(exName,lastW)?repsToEarnLoad(exName,lastW,focus,Number(lastSession.repTop)||rule.ceil,lastSession.easy):0;
-    if(lastR<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_thr))
-      return {weight:lastW,reps:lastR+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
+    // One rep past the weakest set, never past a better one (Codex R7-4).
+    var _weak=Number(lastSession.minReps)||lastR;
+    if(_weak<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_coarseCap))
+      return {weight:lastW,reps:_weak+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
   }
   // Double progression inside the range: same load, aim one rep past the weakest set of a
   // complete session (Plotkin 2022: adding reps grows muscle and strength about as well as
   // adding load). A very hard session (RPE ≥ 9.5) holds the aim instead.
   if(lastW>0&&!lastSession.ceilingHit&&lastSession.allCompleted&&lastSession.sameWeight&&!lastSession.mixedRoles){
     var _min=Number(lastSession.minReps)||0;
-    var _aim=Math.max(rule.floor,Math.min(rule.ceil,lastSession.highEffort?_min:_min+1));
+    // Above the range on a coarse stack, the cap is the earning count, so a hard or missed
+    // session holds or builds from its own reps instead of falling back to the range top.
+    var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap),lastSession.highEffort?_min:_min+1));
     if(_aim>_min) return {weight:lastW,reps:_aim,sets:targetSets,badge:'prog',
       msg:_min>=rule.floor?'+1 rep':'build to '+rule.floor+'+ reps'};
     return {weight:lastW,reps:_aim,sets:targetSets,badge:'prev',msg:'previous work sets'};
@@ -7083,9 +7089,23 @@ function ensurePairPartnersInSession(k,sess){
     }
     changed=true;
   });
+  if(dropPairSupersets(sess)) changed=true;
   if(reconcilePairOrder(sess)) changed=true;
   if(changed) saveS();
   return added;
+}
+// A superset link on a pair movement (an older template, older data) would pull the two
+// apart; pairs never superset (Codex R7-1), so such links are dropped. Others stay.
+function dropPairSupersets(sess){
+  var changed=false;
+  if(sess&&sess.supersets&&sess.exList) Object.keys(sess.supersets).forEach(function(a){
+    var b=sess.supersets[a], ea=sess.exList[a], eb=sess.exList[b];
+    if((ea&&machinePairOf(ea.n))||(eb&&machinePairOf(eb.n))){
+      delete sess.supersets[a]; if(sess.supersets[b]==Number(a)) delete sess.supersets[b];
+      sess.activeSuperset=undefined; changed=true;
+    }
+  });
+  return changed;
 }
 // Both movements of a pair sit next to each other in the visual order. Only exOrder moves,
 // so index-keyed data (sets, swaps, supersets) is untouched. anchor: the index that keeps
@@ -7370,6 +7390,7 @@ sess.planKey=_planKey;
 // dropped or misattributed logged sets.
 sess.exList=exs.map(function(e){var o={n:e.n,t:e.t,sets:e.sets,reps:e.reps,rest:e.rest,p:e.p};if(e.carried)o.carried=true;if(e.anchor)o.anchor=true;if(e.lead)o.lead=true;if(e.added)o.added=true;if(e.pair)o.pair=true;if(e.pairFor!=null)o.pairFor=e.pairFor;if(e.main)o.main=true;if(e.replaces)o.replaces=e.replaces;if(e.warmupRamp)o.warmupRamp=e.warmupRamp;return o;});
 if(sess._noteCarry){ sess.exNotes={}; sess.exList.forEach(function(e,i){ if(sess._noteCarry[e.n]) sess.exNotes[i]=sess._noteCarry[e.n]; }); delete sess._noteCarry; }
+if(_live&&!isHomeMode(k)&&dropPairSupersets(sess)) reconcilePairOrder(sess);
 // Warm-up cardio — only when the duration plan allocates warm-up time
 // (e.g. Power often skips it to preserve CNS freshness).
 // _usedCardio tracks machines already placed today (by canonical type, see cardioTypeKey)
@@ -9518,14 +9539,22 @@ function addExerciseToToday(name){
   var meta=allLibraryExercises().find(function(e){return e.n===name;})||{n:name,t:''};
   if(!g.addedEx) g.addedEx=[];
   if(!g.addedEx.some(function(e){return e.n===name;})) g.addedEx.push({n:name,t:meta.t||''});
-  // A started workout keeps its list as-is, so append directly as well.
-  if(g.exList&&g.exList.length&&sessionHasActivity(g)){
+  function _append(gs){
     var focus=key==='home'?getHomeFocus():getWorkoutFocus(k);
-    var ex=prescriptionForFocus({n:name,t:meta.t||'',sets:MIN_WORK_SETS,reps:10,rest:75,p:3},focus,(g.intensity==='quick'&&key!=='home'));
-    ex.sets=_focusSetCount(ex,g.intensity||'standard',focus);
-    g.exList.push({n:ex.n,t:ex.t,sets:ex.sets,reps:ex.reps,rest:ex.rest,p:ex.p,added:true});
+    var ex=prescriptionForFocus({n:name,t:meta.t||'',sets:MIN_WORK_SETS,reps:10,rest:75,p:3},focus,(gs.intensity==='quick'&&key!=='home'));
+    ex.sets=_focusSetCount(ex,gs.intensity||'standard',focus);
+    gs.exList.push({n:ex.n,t:ex.t,sets:ex.sets,reps:ex.reps,rest:ex.rest,p:ex.p,added:true});
   }
-  saveS(); buildTodayWorkout(); renderExerciseLibrary();
+  // A started workout keeps its list as-is, so append directly as well.
+  if(g.exList&&g.exList.length&&sessionHasActivity(g)) _append(g);
+  saveS(); buildTodayWorkout();
+  // A list kept as-is for any other reason (a pending swap, Codex R7-3) didn't pick up
+  // addedEx either: append so the add always shows.
+  var _g2=S.sessions[k]&&S.sessions[k][key];
+  if(_g2&&_g2.exList&&_g2.exList.length&&!(getRenderedExList(k)||[]).some(function(e){return e.n===name;})){
+    _append(_g2); saveS(); buildTodayWorkout();
+  }
+  renderExerciseLibrary();
   showToast('➕ Added '+name);
 }
 
@@ -31248,6 +31277,20 @@ function repeatLastSession(){
     var sess=S.sessions[k].gym;
     if(!sess) return;
     lastSess.exercises.forEach(function(exLog){
+      // An old combined-machine entry (Codex R7-2) stands for both movements, and it doesn't
+      // say which one carried its load: reuse the pair (adding a missing movement, whose
+      // partner then joins it) and leave each movement's own prescription alone.
+      var _cm=machinePairOf(exLog.name);
+      if(_cm&&_cm.combined){
+        var _miss=_cm.pair.modes.filter(function(m){
+          return sess.exList.every(function(ex){return ex.n!==m;})&&isExerciseAvailable(m,getActiveGym().equipment)&&isExerciseUserEnabled(m)&&!_reservedFor(sess,k,m);
+        });
+        if(_miss.length){
+          var _mx=prescriptionForFocus({n:_miss[0],t:_libTarget(_miss[0]),sets:MIN_WORK_SETS,reps:12,rest:60,p:3},getWorkoutFocus(k));
+          sess.exList.push(_mx); if(!sess.addedEx) sess.addedEx=[]; sess.addedEx.push({n:_mx.n,t:_mx.t});
+        }
+        return;
+      }
       var ei=sess.exList.findIndex(function(ex){return ex.n===exLog.name;});
       if(ei<0){
         if(!isExerciseAvailable(exLog.name,getActiveGym().equipment)||!isExerciseUserEnabled(exLog.name)) return;

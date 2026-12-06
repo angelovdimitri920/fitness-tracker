@@ -349,3 +349,13 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 - **Adding the combined machine listing** adds the missing movement with its partner, never a third card for the same machine.
 - **Manual supersets** can't include a same-machine pair member, so the pair stays back to back (automatic supersets already skipped them).
 - **Coarse stacks keep progressing.** When the next setting needs more than the top of the range, the aim rises one rep per session at the same load until it reaches the count that earns the next setting. Effort and the +10 % load cap are unchanged.
+
+### December 6, 2026 (later): Codex review round 7 on PR #13
+
+- **Templates can't split a machine pair.** A superset link saved on a pair movement is dropped when the workout is shown, and other links stay.
+- **Repeat Last with an old combined hip-machine log** reuses the two hip cards without guessing which one the old load belonged to.
+- **Adding the combined fly machine beside a pending swap** shows both fly cards right away.
+- **Rep aims above the range on a coarse stack.**
+  - The aim is one rep past the *weakest* set.
+  - A very hard session holds its reps.
+  - A missed aim builds from what was done, never dropping back to the range top.
