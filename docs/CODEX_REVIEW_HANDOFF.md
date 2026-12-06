@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 263 PASS, 0 failures, 0 browser errors. Round 1 (F1–F11) is fixed, see §9; round 2 (R2-1 to R2-9) is fixed, see §10. Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 264 PASS, 0 failures, 0 browser errors. Rounds 1–3 are fixed (§9, §10, §11). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -248,3 +248,18 @@ All are covered by the test "Codex round 2: undo, combined swaps, short sessions
 - **Partner already logged:** the swap is refused, and a logged partner is never skipped automatically.
 
 Test: "a same-machine pair is swapped, undone and skipped together". `npm test` gives 263 PASS.
+
+## 11. Codex round 3 on `b9b0c92`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 3: pair-swap state, linked undo, overlap, skipped partners, same movement, captions". The pair test now checks the replacement's movement, not its broad library group.
+
+| # | Fix |
+| --- | --- |
+| R3-1 | **Swap state is cleared whenever the plan is replaced.** `clearSwapState` clears `swapOriginals`, `swapOriginalData`, `swapLinked` and `swapPairAdded`. It runs on a re-plan, an intensity change, a template being applied, and a return to the auto workout. |
+| R3-2 | **A blocked undo changes neither card.** A linked undo checks both replacements for logged work first. If either has any, both cards stay as they are and a toast explains why. |
+| R3-3 | **Overlapping pair swaps are refused.** A slot inside an undoable pair swap (`_inPairSwap`) only accepts plain swaps. Any swap that would add or remove a pair movement there is refused with "Reset the earlier machine swap first". The same refusal applies when the partner's slot is in a pending pair swap. |
+| R3-4 | **A skipped partner still counts.** Logged work on the partner blocks the swap even when that card is skipped. A skipped partner with no logged work is swapped along with its pair. |
+| R3-5 | **Replacements train the same movement.** `pairPartnerReplacement` matches each movement's own job through `PAIR_MOVEMENT_MATCH`: chest fly (not rear or reverse), rear-delt, hip adductor, hip abductor. Equipment preference only orders the matches. When nothing matches, the swap is refused ("No other … exercise is available. Skip both instead."). Every pair movement's automatic pick is checked against its own pattern. |
+| R3-6 | **The weight caption matches the equipment and the progression rule.** `hasHeavierSetting` finds the equipment's real next setting by rounding up. `loadProgressCaption` gives one of four captions: "12 on all sets → add weight" when a normal step exists; "14 on all sets → add weight (bigger step)" when only a rep surplus can earn the next setting within +10 %; "next setting (X) is over a 10% jump · keep adding reps"; or "heaviest setting · keep adding reps" at the true cap. |
+
+`npm test`: 264 PASS, 0 failures, 0 browser errors.

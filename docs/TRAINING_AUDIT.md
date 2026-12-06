@@ -319,3 +319,13 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 - **Saved summary.** Its completion includes cardio.
 - **Saved workouts.** Drag keeps its old single-card behaviour.
 - **Pairs move as one (athlete's choice).** Swapping out either movement of a same-machine pair also swaps the other to an exercise for its own muscle on a different station, and undo restores both. Skipping one skips both. A swap is refused when the other movement is already logged.
+
+### December 6, 2026 (later): Codex review round 3 on PR #13
+
+- **Replacements train the same movement.** An automatic pair replacement must train the movement it replaces: a chest fly, a rear-delt movement, an adductor or an abductor. If none is available, the swap is refused and the athlete is told to skip both instead.
+- **Pair swaps undo cleanly.**
+  - A pair swap is undone only if neither replacement has logged work.
+  - A second pair change on the same slots is refused until the first is reset.
+  - Logged work on a skipped partner still blocks the swap.
+  - Replacing the plan clears all swap records.
+- **The card caption matches what can actually be earned.** It shows the normal step, a bigger step earned by 2+ extra reps on every set, a next setting that is over the 10 % limit, or the true maximum.

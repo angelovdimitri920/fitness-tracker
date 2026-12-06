@@ -2012,12 +2012,51 @@ let server, browser;
       const n0=names(g).join('|'), dest=pairPartnerReplacement(pd,names(g)); check(dest,'fixture: no chest alternative');
       doSwap(a,dest.n,dest.t);
       check(!names(g).includes(pd)&&!names(g).includes(rd)&&names(g).length===n0.split('|').length,'pair not swapped together: '+names(g));
-      check(g.exList[b].replaces===rd&&getMG(g.exList[b].n)===getMG(rd),'partner replacement wrong: '+g.exList[b].n);
+      check(g.exList[b].replaces===rd&&PAIR_MOVEMENT_MATCH[rd].re.test(g.exList[b].n+' '+(g.exList[b].t||'')),'partner replacement is not a rear-delt movement: '+g.exList[b].n);
       undoSwap(a); check(names(g).join('|')===n0,'undo did not restore both: '+names(g));
       toggleSkipExercise(b); check(g.exercises[a].skipped&&g.exercises[b].skipped,'skip did not cover both');
       toggleSkipExercise(a); check(!g.exercises[a].skipped&&!g.exercises[b].skipped,'restore did not cover both');
       Object.assign(g.exercises[b].sets[0],{weight:'60',reps:'12',done:true}); doSwap(a,dest.n,dest.t);
       check(names(g).join('|')===n0,'swapped a movement whose partner is logged');
+    });
+    test('Codex round 3: pair-swap state, linked undo, overlap, skipped partners, same movement, captions', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      // R3-5: the automatic replacement trains the partner's own movement.
+      let [k,g]=live('pull'); let a=names(g).indexOf(pd), b=names(g).indexOf(rd);
+      doSwap(a,'Dumbbell Lateral Raises','Shoulders');
+      check(names(g)[a]==='Dumbbell Lateral Raises'&&PAIR_MOVEMENT_MATCH[rd].re.test(g.exList[b].n+' '+(g.exList[b].t||'')),'rear delt replaced by '+g.exList[b].n);
+      for(const m of Object.keys(PAIR_MOVEMENT_MATCH)){ const r=pairPartnerReplacement(m,[]); check(!r||(PAIR_MOVEMENT_MATCH[m].re.test(r.n+' '+(r.t||''))&&!machinePairOf(r.n)),m+' replaced by '+(r&&r.n)); }
+      // R3-2: a logged replacement blocks the linked undo on both sides.
+      Object.assign(g.exercises[b].sets[0],{weight:'40',reps:'12',done:true}); const mid=names(g).join('|');
+      undoSwap(a); check(names(g).join('|')===mid&&g.swapLinked[a]===b,'linked undo split the pair: '+names(g));
+      // R3-1: a re-plan clears pair-swap state; later swaps undo on their own.
+      [k,g]=live('pull'); a=names(g).indexOf(pd); doSwap(a,'Dumbbell Lateral Raises','Shoulders');
+      S.dayConfig[k].split='lower'; buildTodayWorkout(); g=GS(k);
+      check(!Object.keys(g.swapLinked||{}).length&&!Object.keys(g.swapPairAdded||{}).length,'re-plan kept pair-swap state');
+      const plain=g.exList.map((e,i)=>i).filter(i=>!machinePairOf(g.exList[i].n)&&!isMainStrengthMovement(g.exList[i].n)&&getExType(g.exList[i].n)!=='bodyweight').slice(0,2);
+      check(plain.length===2,'fixture: two plain lower exercises'); if(plain.length===2){ const pool=allLibraryExercises().filter(e=>e.cat!=='cardio'&&!machinePairOf(e.n)&&!names(g).includes(e.n)&&isExerciseAvailable(e.n,getActiveGym().equipment)&&getExType(e.n)!=='bodyweight');
+        doSwap(plain[0],pool[0].n,pool[0].t); doSwap(plain[1],pool[1].n,pool[1].t); undoSwap(plain[0]);
+        check(names(g)[plain[1]]===pool[1].n,'undo reset an unrelated swap'); }
+      // R3-3: a second pair change on a slot inside a pending pair swap is refused.
+      [k,g]=live('pull'); a=names(g).indexOf(pd);
+      check(isExerciseAvailable('Seated Hip Adduction Machine',getActiveGym().equipment),'fixture: adduction unavailable'); {
+        doSwap(a,'Seated Hip Adduction Machine','Adductors'); const ab=names(g).indexOf('Seated Hip Abduction Machine'), snap=names(g).join('|');
+        check(ab>=0,'fixture: abduction not appended'); doSwap(ab,'Cable Tricep Push-Down','Triceps');
+        check(names(g).join('|')===snap,'overlapping pair swap went through: '+names(g)); }
+      // R3-4: logged work on a skipped partner still blocks the swap.
+      [k,g]=live('pull'); a=names(g).indexOf(pd); b=names(g).indexOf(rd);
+      Object.assign(g.exercises[b].sets[0],{weight:'40',reps:'12',done:true}); g.exercises[b].skipped=true; buildTodayWorkout();
+      const n4=names(g).join('|'); doSwap(a,'Dumbbell Lateral Raises','Shoulders'); check(names(g).join('|')===n4,'swapped beside a logged, skipped partner');
+      // R3-6: captions follow the real next setting and the progression rule.
+      const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:50,step:200,max:250}});
+      check(!/heaviest/.test(loadProgressCaption(le,50,'general',12)),'sparse settings called a cap');
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      check(/over a 10% jump/.test(loadProgressCaption(le,50,'general',12)),'50 on a 10-lb stack: '+loadProgressCaption(le,50,'general',12));
+      check(/^14 on all sets/.test(loadProgressCaption(le,100,'general',12)),'100 on a 10-lb stack: '+loadProgressCaption(le,100,'general',12));
+      check(/heaviest/.test(loadProgressCaption(le,180,'general',12)),'true cap not called the heaviest');
+      gym.loading=keep;
     });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();

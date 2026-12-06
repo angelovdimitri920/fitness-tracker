@@ -3923,7 +3923,17 @@ function summarizeWorkSets(sets,focus,exName,plannedSets,plannedReps,lead){
 }
 // Is any heavier loadable setting available on this equipment at all?
 function hasHeavierSetting(name,weight){
-  try{ return snapToLoadable(name,weight*2+100,'down')>weight; }catch(e){ return true; }
+  try{ return snapToLoadable(name,weight+0.01,'up')>weight; }catch(e){ return true; }
+}
+// What it takes to earn more load at this weight, in the card's words.
+function loadProgressCaption(name,weight,focus,top){
+  if(!hasHeavierSetting(name,weight)) return 'heaviest setting · keep adding reps';
+  if(nextProgressionWeight(name,weight,focus,false)>weight) return top+' on all sets → add weight';
+  // The next setting is bigger than one ordinary step: only a clear rep surplus within
+  // the +10 % cap earns it (earnedNextWeight).
+  if(snapToLoadable(name,weight*1.10,'down')>weight) return (top+2)+' on all sets → add weight (bigger step)';
+  var nxt=snapToLoadable(name,weight+0.01,'up');
+  return 'next setting ('+toDisplayWeight(nxt)+' '+getWeightUnit()+') is over a 10% jump · keep adding reps';
 }
 function nextProgressionWeight(name,weight,focus,easy){
   focus=normalizeFocus(focus);
@@ -7182,7 +7192,7 @@ function _replanSession(k,gym){
   });
   gym.exListPinned=false; gym.fromTemplateName=null;
   gym.supersets={}; gym.activeSuperset=undefined; gym.userUnlinkedSupersets=false;
-  gym.exOrder=null; gym.smartNote=null; gym.lastAppliedKey=null; gym.swapOriginals={}; gym.swapOriginalData={};
+  gym.exOrder=null; gym.smartNote=null; gym.lastAppliedKey=null; clearSwapState(gym);
   // Exercise notes are keyed by list position: carry them by exercise name instead.
   var _notes={}; (gym.exList||[]).forEach(function(e,i){ if(gym.exNotes&&gym.exNotes[i]) _notes[e.n]=gym.exNotes[i]; });
   gym._noteCarry=_notes; gym.exNotes={};
@@ -7532,7 +7542,7 @@ if(repRange){
   suggLine='<div class="sugg">🎯 Target: '+toDisplayWeight(suggWeight)+' '+getWeightUnit()+' × '+repRange[0]+'–'+repRange[1]+' reps</div>'+
     '<div class="sugg-aim" style="font-size:11px;color:var(--mu);margin-top:2px">Aim: <b style="color:var(--tx)">'+_aimN+'+ reps</b> each set · '+
     // At the equipment's top step there is no heavier load to earn: say so.
-    (hasHeavierSetting(ex.n,Number(suggWeight)||0)?repRange[1]+' on all sets → add weight':'heaviest setting · keep adding reps')+
+    loadProgressCaption(ex.n,Number(suggWeight)||0,getWorkoutFocus(k),repRange[1])+
     ' · 1–3 reps in reserve</div>';
 }else{
 var progressHint=lastSession&&lastSession.allCompleted&&prog.badge!=='prog'?' · meet every work-set target at the same load to progress':'';
@@ -8243,6 +8253,7 @@ function setIntensity(lvl){
   gym.userUnlinkedSupersets=false; // Reset opt-out so auto-seed re-evaluates
   gym.cardioBlocks={}; // Clear stale cardio block state from previous intensity
   gym.exOrder=null;   // Exercise order rebuilt by buildGym for new exercise count
+  clearSwapState(gym);
   // Clear this day's exercise swaps: swaps are keyed by list index, but changing
   // intensity re-selects a different exercise set, so old indices no longer align
   // (a stale swap could land on the wrong slot and duplicate a movement).
@@ -9634,16 +9645,22 @@ function doSwap(idx,name,target){
   // Same-machine pairs move together (athlete's choice, December 2026): swapping one
   // movement out also swaps its partner to another exercise for the partner's muscle.
   var _src=!isHomeMode(k)&&isLiveSession(k)&&machinePairOf(current.n), _dstP=machinePairOf(name), _pi=-1, _pDest=null;
+  // A slot inside an undoable pair swap only takes plain swaps: another pair change on it
+  // would leave the first one half-undoable (Codex R3-3).
+  if(isLiveSession(k)&&_inPairSwap(gym,idx)&&(_src||_dstP)){
+    showToast('Reset the earlier machine swap first');return;
+  }
   if(_src&&!_src.combined&&!(_dstP&&_dstP.pair===_src.pair)){
     _pi=rendered.findIndex(function(e,i){return i!==idx&&e.n===_src.partner;});
     var _pd=_pi>=0?(gym.exercises[_pi]||{sets:[]}):null;
-    if(_pd&&_pd.skipped) _pi=-1;
-    else if(_pd){
-      if(hasCompletedWarmup(_pd)||(_pd.sets||[]).some(function(s){return s.done;})){
-        showToast(_src.partner+' shares this machine and is already logged. Keep both, or skip this one.');return;
-      }
+    // Logged work on the partner blocks the swap even when that card was skipped (R3-4).
+    if(_pd&&_slotLogged(_pd)){
+      showToast(_src.partner+' shares this machine and is already logged. Keep both, or skip this one.');return;
+    }
+    if(_pd&&_inPairSwap(gym,_pi)){ showToast('Reset the earlier machine swap first');return; }
+    if(_pd){
       _pDest=pairPartnerReplacement(_src.partner,rendered.map(function(e){return e.n;}).concat([name]));
-      if(!_pDest){ showToast('No replacement for '+_src.partner+' (same machine). Skip both instead.'); return; }
+      if(!_pDest){ showToast('No other '+pairMovementLabel(_src.partner)+' exercise is available. Skip both instead.'); return; }
     }
   }
   _swapSlot(k,gym,idx,current,data,name,target);
@@ -9662,12 +9679,24 @@ function doSwap(idx,name,target){
   showToast('🔄 Swapped to '+name+(_pDest?' · '+_src.partner+' → '+_pDest.n+' (same machine)':''));
 }
 // Another exercise for a pair movement's own muscle, off that machine, not already planned.
+// Each pair movement's own job, so a replacement trains the same thing (Codex R3-5):
+// a chest fly, a rear-delt movement, an adductor, an abductor.
+var PAIR_MOVEMENT_MATCH={
+  'Pec Deck / Fly Machine':{label:'chest fly',re:/\b(?:fly|flye|flyes|flys|crossover)\b/i,not:/rear|reverse/i},
+  'Pec Fly / Rear Delt (Rear)':{label:'rear-delt',re:/rear[- ]?delt|reverse (?:pec )?fly|face pull|rear raise/i},
+  'Seated Hip Adduction Machine':{label:'hip adductor',re:/adduct|copenhagen/i},
+  'Seated Hip Abduction Machine':{label:'hip abductor',re:/abduct|clamshell|band(?:ed)? (?:lateral )?walk|lateral (?:band )?walk|monster walk|fire hydrant|side[- ]lying (?:hip|leg) raise/i}
+};
+function pairMovementLabel(name){ return (PAIR_MOVEMENT_MATCH[name]||{}).label||name; }
 function pairPartnerReplacement(partner,usedNames){
-  var gym=getActiveGym(), g=getMG(partner), busy=exerciseStations(partner,gym.equipment);
+  var gym=getActiveGym(), busy=exerciseStations(partner,gym.equipment), m=PAIR_MOVEMENT_MATCH[partner];
+  if(!m) return null;
   var c=allLibraryExercises().filter(function(e){
     if(e.cat==='cardio'||usedNames.indexOf(e.n)>=0||machinePairOf(e.n)) return false;
+    var text=e.n+' '+(e.t||'');
+    if(!m.re.test(text)||(m.not&&m.not.test(text))) return false;
     if(exerciseStations(e.n,gym.equipment).some(function(s){return busy.indexOf(s)>=0;})) return false;
-    return e.g===g&&isExerciseAvailable(e.n,gym.equipment)&&isExerciseUserEnabled(e.n);
+    return isExerciseAvailable(e.n,gym.equipment)&&isExerciseUserEnabled(e.n);
   });
   c.sort(function(a,b){return gymEquipmentTier(a.n)-gymEquipmentTier(b.n);});
   return c[0]||null;
@@ -9721,6 +9750,14 @@ function dropSwapPartners(k,g,idx){
     }
   });
 }
+// Swap records are keyed by list index: a replaced plan takes all of them with it.
+function clearSwapState(g){ if(!g) return; g.swapOriginals={}; g.swapOriginalData={}; g.swapLinked={}; g.swapPairAdded={}; }
+// Is this slot part of a machine-pair swap that can still be undone?
+function _inPairSwap(g,i){
+  if(!g) return false;
+  if(g.swapLinked&&g.swapLinked[i]!=null) return true;
+  return Object.keys(g.swapPairAdded||{}).some(function(a){ return (g.swapPairAdded[a]||[]).indexOf(i)>=0; });
+}
 function _slotLogged(d){ return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(s){return s.done;})); }
 function _restoreSlot(k,g,idx){
   if(g.swapOriginals&&g.swapOriginals[idx]&&g.exList){g.exList[idx]=g.swapOriginals[idx];delete g.swapOriginals[idx];}
@@ -9734,12 +9771,16 @@ function undoSwap(idx){
   var data=g&&g.exercises[idx];
   if(!g||!S.swaps[swapKeyOf(k,idx)]) return;
   if(_slotLogged(data)){showToast('Keep the logged exercise.');return;}
-  _restoreSlot(k,g,idx);
-  // A pair swapped together comes back together (unless its other half has been logged).
+  // A pair swapped together comes back together: if the other replacement has been
+  // logged, neither side changes (Codex R3-2).
   var j=g.swapLinked&&g.swapLinked[idx], back=false;
+  if(j!=null&&S.swaps[swapKeyOf(k,j)]&&_slotLogged(g.exercises[j])){
+    showToast('Keep both: '+((g.exList[j]||{}).n||'the other replacement')+' is already logged.');return;
+  }
+  _restoreSlot(k,g,idx);
   if(j!=null){
     delete g.swapLinked[idx]; if(g.swapLinked[j]===idx) delete g.swapLinked[j];
-    if(S.swaps[swapKeyOf(k,j)]&&!_slotLogged(g.exercises[j])){ _restoreSlot(k,g,j); back=true; }
+    if(S.swaps[swapKeyOf(k,j)]){ _restoreSlot(k,g,j); back=true; }
   }
   saveS();closeModal('swapModal');buildTodayWorkout();showToast(back?'Reset both movements of the machine':'Reset exercise');
 }
@@ -32290,6 +32331,7 @@ function applyWorkoutTemplate(id){
   if(!GS(k)) S.sessions[k][wkKey(k)]={exercises:{},intensity:wkKey(k)==='home'?'quick':'standard'};
   var gym=GS(k);
   gym.exercises={};
+  clearSwapState(gym);
   gym.exOrder=null;
   gym.supersets={};
   gym.activeSuperset=undefined;
@@ -32332,7 +32374,7 @@ function resetToAutoWorkout(){
   if(!g||!g.exListPinned) return;
   showConfirm('Switch back to the auto-generated workout? Sets logged today will be cleared.',function(){
     g.exListPinned=false; g.fromTemplateName=null; g.exList=null;
-    g.exercises={}; g.exOrder=null; g.supersets={}; g.activeSuperset=undefined;
+    g.exercises={}; g.exOrder=null; g.supersets={}; g.activeSuperset=undefined; clearSwapState(g);
     Object.keys(S.swaps).forEach(function(sk){if(sk.indexOf(swapPrefix(k))===0) delete S.swaps[sk];});
     saveS(); buildTodayWorkout(); showToast('↩ Auto workout restored');
   });
