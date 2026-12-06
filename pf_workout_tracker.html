@@ -4858,7 +4858,10 @@ if(lastSession){
     var _min=Number(lastSession.minReps)||0;
     // Above the range on a coarse stack, the cap is the earning count, so a hard or missed
     // session holds or builds from its own reps instead of falling back to the range top.
-    var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap),lastSession.highEffort?_min:_min+1));
+    // At the equipment's heaviest setting the reps already done are held, never cut back to
+    // the range top (Codex R8-2).
+    var _atMax=lastW>0&&!hasHeavierSetting(exName,lastW)?_min:0;
+    var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap,_atMax),lastSession.highEffort?_min:_min+1));
     if(_aim>_min) return {weight:lastW,reps:_aim,sets:targetSets,badge:'prog',
       msg:_min>=rule.floor?'+1 rep':'build to '+rule.floor+'+ reps'};
     return {weight:lastW,reps:_aim,sets:targetSets,badge:'prev',msg:'previous work sets'};
@@ -31280,8 +31283,10 @@ function repeatLastSession(){
       // An old combined-machine entry (Codex R7-2) stands for both movements, and it doesn't
       // say which one carried its load: reuse the pair (adding a missing movement, whose
       // partner then joins it) and leave each movement's own prescription alone.
+      // A combined card already in this workout (one started before the update, Codex R8-1)
+      // keeps its log: it takes the old entry like any other exercise, and no modes are added.
       var _cm=machinePairOf(exLog.name);
-      if(_cm&&_cm.combined){
+      if(_cm&&_cm.combined&&sess.exList.every(function(ex){return ex.n!==exLog.name;})){
         var _miss=_cm.pair.modes.filter(function(m){
           return sess.exList.every(function(ex){return ex.n!==m;})&&isExerciseAvailable(m,getActiveGym().equipment)&&isExerciseUserEnabled(m)&&!_reservedFor(sess,k,m);
         });

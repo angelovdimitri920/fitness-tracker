@@ -359,3 +359,8 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
   - The aim is one rep past the *weakest* set.
   - A very hard session holds its reps.
   - A missed aim builds from what was done, never dropping back to the range top.
+
+### December 6, 2026 (later): Codex review round 8 on PR #13
+
+- **Workouts started before the update.** When one still holds the old combined hip-machine card, Repeat Last keeps that card and its log, and doesn't add the two separate hip cards beside it.
+- **At the heaviest setting, a hard session holds its reps.** It is no longer cut back to the range top, so the athlete keeps working toward more reps.

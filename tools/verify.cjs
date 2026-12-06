@@ -2205,6 +2205,28 @@ let server, browser;
       check(aim([10,10,10],12)==='100×11','in-range: '+aim([10,10,10],12));
       gym.loading=keep;
     });
+    test('Codex round 8: legacy combined card on Repeat Last, hard session at the heaviest setting', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R8-1: a started workout holding the old combined card keeps it and gets no mode cards.
+      let k=liveReset('lower'); S.weekFocus='general';
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); let g=GS(k);
+      const lg=g.exList.findIndex(e=>e.n===ad||e.n===ab); check(lg>=0,'fixture: no hip mode');
+      // Recreate a pre-update snapshot: one combined card with logged work, no mode cards.
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(names(g).join('|')===before&&!names(g).includes(ad)&&!names(g).includes(ab),'Repeat Last added modes beside a legacy card: '+names(g));
+      check(g.exercises[ci].sets[0].done&&g.exercises[ci].sets[0].weight==='150','legacy log changed');
+      // R8-2: a hard session at the heaviest setting holds its reps.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(rpe)=>{ const x={...history('2026-09-29',[14,14,14].map((n,i)=>({...set(180,n),targetReps:14,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})),le),trainingFocus:'general'};
+        Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:3}); return x; };
+      for(const rpe of [9.5,0]){ S.history=[h(rpe)]; const p=getProgression(le,10,3,1); check(p.weight===180&&p.reps===14,'at max, rpe '+rpe+': '+JSON.stringify(p)); }
+      gym.loading=keep;
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();

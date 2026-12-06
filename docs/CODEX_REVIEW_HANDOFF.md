@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 268 PASS, 0 failures, 0 browser errors. Rounds 1–7 are fixed (§9–§15). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 269 PASS, 0 failures, 0 browser errors. Rounds 1–8 are fixed (§9–§16). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -315,3 +315,14 @@ All fixes below are covered by the test "Codex round 7: template links on pairs,
 | R7-4 | **Above-range aims use the weakest set.** The coarse-stack rep step is the weakest completed set plus one. A hard (RPE 9.5+) or missed session above the range is capped at `repsToEarnLoad`, not the range top: 13/12/15 gives 13, 14s at RPE 9.5 hold at 14, and 13/13/14 against a 14 aim gives 14. |
 
 `npm test`: 268 PASS, 0 failures, 0 browser errors.
+
+## 16. Codex round 8 on `d1268aa`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 8: legacy combined card on Repeat Last, hard session at the heaviest setting".
+
+| # | Fix |
+| --- | --- |
+| R8-1 | **A legacy combined card keeps its place.** When today's started workout already holds the combined card, Repeat Last treats it like any other exercise: its logged sets stay, open rows get the old entry, and no mode cards are added. Mode cards are only added when no combined card is present. |
+| R8-2 | **Hard sessions at the heaviest setting hold their reps.** In the in-range branch, the aim cap includes the completed reps when no heavier setting exists. At 180 lb max, 3×14 with RPE 9.5 holds 180 × 14, the same as without RPE. |
+
+`npm test`: 269 PASS, 0 failures, 0 browser errors.
