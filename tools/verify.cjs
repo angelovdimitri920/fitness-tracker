@@ -2863,6 +2863,25 @@ let server, browser;
       check(tried>0,'no exercise could be disabled');
       _advSuggestEnabled=false;
     });
+    // Every technique the day assigns must be visible on its card (or removed there by the athlete).
+    const assignedShown=(g,ctx)=>Object.entries((g.specPlan&&g.specPlan.slots)||{}).forEach(([t,n])=>{
+      const i=g.exList.findIndex(e=>e.n===n); if(i<0) return; const d=g.exercises[i]||{sets:[]};
+      check(d.skipped||d.specRemoved===t||d.sets.some(x=>x.spec&&x.type===t),ctx+': '+t+' assigned to '+n+' but not shown');
+    });
+    test('a new technique never lands on a card that already holds a logged extra', () => {
+      const k=liveReset('upper'); S.weekFocus='muscle'; _advSuggestEnabled=true; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout();
+      let g=S.sessions[k].gym; g.exList.forEach((e,i)=>{const sp=g.exercises[i].sets.find(x=>x.spec);if(sp){sp.weight='40';sp.reps='10';sp.done=true;}}); saveS();
+      setWeeklyFocus('power'); buildTodayWorkout(); g=S.sessions[k].gym; assignedShown(g,'muscle→power');
+      const open=g.exList.map((e,x)=>(g.exercises[x].sets||[]).filter(s=>s.spec&&!s.done).map(s=>s.type)).flat();
+      check(open.length>=2,'Strength got '+JSON.stringify(open)+' after the logged extras');
+      // Pull: disable Pec Deck while its partner card holds an extra.
+      const k2=liveReset('pull'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout(); g=S.sessions[k2].gym;
+      const before=g.exList.reduce((t,e,i)=>t+g.exercises[i].sets.filter(x=>x.spec).length,0);
+      const cat=EXERCISE_CATALOGUE.find(c=>c.items.some(x=>x.n==='Pec Deck / Fly Machine'));
+      if(cat&&g.exList.some(e=>e.n==='Pec Deck / Fly Machine')){ S.enabledExercises=S.enabledExercises||{}; S.enabledExercises[cat.id+'::Pec Deck / Fly Machine']=false; buildTodayWorkout(); g=S.sessions[k2].gym;
+        assignedShown(g,'pull disable'); check(g.exList.reduce((t,e,i)=>t+g.exercises[i].sets.filter(x=>x.spec).length,0)===before,'pull lost an extra after disabling Pec Deck'); }
+      _advSuggestEnabled=false;
+    });
     test('after a new length or focus, a logged extra stays and the new plan gets its own extras', () => {
       for(const change of [()=>{setIntensity('quick');setIntensity('standard');},()=>{setWeeklyFocus('power');setWeeklyFocus('general');},()=>setWeeklyFocus('power')]){
         const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
@@ -2872,7 +2891,7 @@ let server, browser;
         const j=g.exList.findIndex(e=>e.n===name); check(j>=0&&g.exercises[j].sets.some(s=>s.spec&&s.done),'logged extra lost');
         const want=SPECIALTY_BY_FOCUS[getWorkoutFocus(k)].map(r=>r.type);
         const open=g.exList.map((e,x)=>(g.exercises[x].sets||[]).filter(s=>s.spec&&!s.done).map(s=>s.type)).flat();
-        check(open.length>0&&open.every(t=>want.includes(t)),'new plan has no extras of its own: '+JSON.stringify(open)+' want '+want);
+        check(open.length>0&&open.every(t=>want.includes(t)),'new plan has no extras of its own: '+JSON.stringify(open)+' want '+want); assignedShown(g,'replan');
       }
       _advSuggestEnabled=false;
     });

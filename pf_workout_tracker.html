@@ -28557,7 +28557,8 @@ var SPECIALTY_BY_FOCUS={
   general:  [{type:'ds',pick:'supported'},{type:'rp',pick:'supported'}]
 };
 function specialtySetsOn(){ return _advSuggestEnabled!==false&&!(S.prefs&&S.prefs.specialtySets===false); }
-function planSpecialtySets(exs,focus,intensity,exData){
+// exclude (optional): {index:1} cards that already hold an extra and must not get another.
+function planSpecialtySets(exs,focus,intensity,exData,exclude){
   var plan={}, rules=SPECIALTY_BY_FOCUS[focus]||[], limit=intensity==='quick'?1:2;
   var day=Date.UTC(vDate.getFullYear(),vDate.getMonth(),vDate.getDate())/864e5;
   if(!rules.length) return plan;
@@ -28567,7 +28568,7 @@ function planSpecialtySets(exs,focus,intensity,exData){
     var rule=rules[(r+offset)%rules.length], options=[];
     exs.forEach(function(ex,i){
       var data=exData&&exData[i], n=ex.n, type=getExType(n);
-      if(ex.carried||plan[i]||(data&&(data.skipped||data.specRemoved===rule.type))||isAssistanceExercise(n)||
+      if(ex.carried||plan[i]||(exclude&&exclude[i])||(data&&(data.skipped||data.specRemoved===rule.type))||isAssistanceExercise(n)||
         isTimedHold(n)||isLevelExercise(n)||/hold|hang|carry|walk/i.test(n)) return;
       var supported=type==='machine'||type==='cable'||type==='plate_machine';
       var main=_isCompSlot(ex)||isMainStrengthMovement(n)||/lunge|dip|press|squat|pull-?up|chin-?up/i.test(n);
@@ -28606,6 +28607,9 @@ function specialtyAssignments(k,sess,exs,focus,intensity){
   var key=sessionPlanKey(k), sp=sess.specPlan;
   var slots={}, taken={};
   function claim(type,i){ if(!slots[type]&&!taken[i]&&exs[i]){ slots[type]=exs[i].n; taken[i]=1; } }
+  // A card already holding a logged extra keeps it and gets no second one, so a technique
+  // is only ever placed on a card that can show it.
+  function markLogged(){ exs.forEach(function(ex,i){ var d=sess.exercises&&sess.exercises[i]; if(d&&(d.sets||[]).some(function(x){return x&&x.spec&&x.done;})) taken[i]=1; }); }
   if(sp&&sp.key===key&&sp.slots){
     // An unstarted workout re-selects its exercises on every build (an exercise disabled,
     // equipment edited), so an assigned exercise can leave the list without any card
@@ -28621,7 +28625,8 @@ function specialtyAssignments(k,sess,exs,focus,intensity){
       slots[type]=sp.slots[type];
       var i=exs.findIndex(function(ex){ return ex&&ex.n===sp.slots[type]; }); if(i>=0) taken[i]=1;
     });
-    var again=planSpecialtySets(exs,focus,intensity,sess.exercises);
+    markLogged();
+    var again=planSpecialtySets(exs,focus,intensity,sess.exercises,taken);
     Object.keys(again).forEach(function(i){ if(lost.indexOf(again[i])>=0) claim(again[i],Number(i)); });
     sess.specPlan={key:key,slots:slots};
     return slots;
@@ -28641,7 +28646,8 @@ function specialtyAssignments(k,sess,exs,focus,intensity){
       if(d.specRemoved&&!slots[d.specRemoved]){ slots[d.specRemoved]=ex.n; taken[i]=1; }
     });
   }
-  var plan=planSpecialtySets(exs,focus,intensity,sess.exercises);
+  markLogged();
+  var plan=planSpecialtySets(exs,focus,intensity,sess.exercises,taken);
   Object.keys(plan).forEach(function(i){ claim(plan[i],Number(i)); });
   sess.specPlan={key:key,slots:slots};
   return slots;
