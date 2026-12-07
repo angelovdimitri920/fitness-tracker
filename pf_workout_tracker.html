@@ -4848,7 +4848,11 @@ if(lastSession){
     // (Codex R6-3), so following the aim leads to the load increase.
     // One rep past the weakest set, never past a better one (Codex R7-4).
     var _weak=Number(lastSession.minReps)||lastR;
-    if(_weak<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_coarseCap))
+    // When no heavier setting can be earned (top of the stack, or the next one is over the
+    // +10 % cap) reps are the only progress left: keep adding them, up to 8 past the range
+    // top (Codex R11-2), as the card's "keep adding reps" says.
+    var _noLoad=lastW>0&&!_coarseCap?rule.ceil+8:0;
+    if(_weak<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_coarseCap,_noLoad))
       return {weight:lastW,reps:_weak+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
   }
   // Double progression inside the range: same load, aim one rep past the weakest set of a
@@ -9866,6 +9870,8 @@ function _reservedFor(g,k,name,ownIdx){
   var mp=machinePairOf(name), also=mp?(mp.combined?mp.pair.modes:[mp.partner]):[];
   if(res.indexOf(name)>=0) return name;
   var hit=also.find(function(n){return res.indexOf(n)>=0;}); if(hit) return hit;
+  // A combined card waiting to be restored holds both modes too (Codex R11-1).
+  if(mp&&!mp.combined){ hit=mp.pair.combined.find(function(n){return res.indexOf(n)>=0;}); if(hit) return hit; }
   return null;
 }
 function _slotLogged(d){ return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(s){return s.done;})); }
@@ -9896,7 +9902,9 @@ function undoSwap(idx){
   var _clash=_back.map(function(i){return g.swapOriginals&&g.swapOriginals[i]&&g.swapOriginals[i].n;}).filter(Boolean)
     .find(function(n){ return (g.exList||[]).some(function(e,i){
       if(_leaving.indexOf(i)>=0||!e) return false;
-      var mp=machinePairOf(e.n); return e.n===n||!!(mp&&mp.combined&&mp.pair.modes.indexOf(n)>=0);
+      // Same name, or the same machine: a combined card and either of its modes (Codex R11-1).
+      var mp=machinePairOf(e.n), mn=machinePairOf(n);
+      return e.n===n||!!(mp&&mp.combined&&mp.pair.modes.indexOf(n)>=0)||!!(mn&&mn.combined&&mn.pair.modes.indexOf(e.n)>=0);
     }); });
   if(_clash){ showToast(_clash+' is already in this workout, so this swap has to stay.');return; }
   _restoreSlot(k,g,idx);

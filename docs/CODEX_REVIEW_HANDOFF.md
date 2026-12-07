@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 271 PASS, 0 failures, 0 browser errors. Rounds 1–10 are fixed (§9–§18). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 272 PASS, 0 failures, 0 browser errors. Rounds 1–11 are fixed (§9–§19). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -348,3 +348,14 @@ All fixes below are covered by the test "Codex round 10: swaps beside a legacy c
 | R10-2 | **"Can't earn the next setting" is treated like the heaviest setting.** `_coarseCap` (`repsToEarnLoad`) is 0 both at the top of the stack and when the next setting is over the +10 % cap. In either case the in-range and early-finish branches hold the completed reps instead of the range top. At 50 lb on a 10-lb stack, three of four sets at 14, or a hard full session at 14, both hold 50 × 14. |
 
 `npm test`: 271 PASS, 0 failures, 0 browser errors.
+
+## 19. Codex round 11 on `5d59c3a`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 11: combined original pending reset, reps climb when no weight step fits".
+
+| # | Fix |
+| --- | --- |
+| R11-1 | **A combined card waiting for reset holds both modes.** `_reservedFor` blocks either mode while a combined original is pending, so Add Exercise, swaps and Repeat Last can't add one. The undo clash check now treats a combined card and its modes as the same machine in both directions: when older data already holds a mode, reset is refused and the cards stay as they are. |
+| R11-2 | **Reps keep climbing when no weight step fits.** After a complete session that met the aim without high effort, the aim rises one rep past the weakest set, at the same load, whenever no heavier setting can be earned. That covers the top of the stack and a next setting over the +10 % cap. The ceiling is 8 past the range top (20 for General). Hard and unfinished sessions still hold (R8-2, R9-2, R10-2). This changes the old "equipment cap holds earned reps" test from 12 to 13, and it still never promises a phantom load step. |
+
+`npm test`: 272 PASS, 0 failures, 0 browser errors.

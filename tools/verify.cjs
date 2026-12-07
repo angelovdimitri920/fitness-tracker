@@ -724,7 +724,8 @@ let server, browser;
     test('equipment cap holds earned reps instead of promising a zero-load increase', () => {
       reset();S.weekFocus='muscle';const name='Dumbbell Shoulder Press';
       S.history=[history('2026-09-29',[set(75,12),set(75,12),set(75,12)],name)];
-      const p=getProgression(name,9,3,1);check(p.weight===75&&p.reps===12&&p.badge==='prev',JSON.stringify(p));
+      // No heavier dumbbell: never a phantom load step; since round 11 (R11-2) reps keep climbing.
+      const p=getProgression(name,9,3,1);check(p.weight===75&&p.reps===13&&/\+1 rep/.test(p.msg),JSON.stringify(p));
     });
     test('body weight and measurements support metric entry and same-day correction', () => {
       reset();S.profile.weightUnit='kg';buildBodyPage();const today=dKey(new Date());
@@ -2224,7 +2225,8 @@ let server, browser;
       gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
       const h=(rpe)=>{ const x={...history('2026-09-29',[14,14,14].map((n,i)=>({...set(180,n),targetReps:14,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})),le),trainingFocus:'general'};
         Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:3}); return x; };
-      for(const rpe of [9.5,0]){ S.history=[h(rpe)]; const p=getProgression(le,10,3,1); check(p.weight===180&&p.reps===14,'at max, rpe '+rpe+': '+JSON.stringify(p)); }
+      // Hard: hold 14. Not hard: one rep more (round 11, R11-2).
+      for(const [rpe,want] of [[9.5,14],[0,15]]){ S.history=[h(rpe)]; const p=getProgression(le,10,3,1); check(p.weight===180&&p.reps===want,'at max, rpe '+rpe+': '+JSON.stringify(p)); }
       gym.loading=keep;
     });
     test('Codex round 9: library beside a legacy combined card, early finish at the heaviest setting', () => {
@@ -2269,6 +2271,28 @@ let server, browser;
       S.history=[x]; let p=getProgression(le,10,4,1); check(p.weight===50&&p.reps===14,'early finish at 50: '+JSON.stringify(p));
       S.history=[{...x,exercises:[{...x.exercises[0],sets:sets.map((s,i)=>i===0?{...s,rpe:9.5}:s).slice(0,3)}]}]; p=getProgression(le,10,3,1);
       check(p.weight===50&&p.reps===14,'hard full session at 50: '+JSON.stringify(p));
+      gym.loading=keep;
+    });
+    test('Codex round 11: combined original pending reset, reps climb when no weight step fits', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      // R11-1: a combined card waiting to be restored holds both modes; reset never makes three cards.
+      let k=liveReset('upper'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      g.exList=g.exList.filter(e=>!machinePairOf(e.n)).concat([{n:combo,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      Object.assign((g.exercises[0]={sets:[{type:'wk',weight:'100',reps:'8',done:true}]}).sets[0],{});
+      buildTodayWorkout();
+      const dest=['Dumbbell Chest Fly','Cable Chest Fly (High)','Incline Dumbbell Press','Push-Ups'].find(n=>!names(g).includes(n)&&isExerciseAvailable(n,getActiveGym().equipment));
+      doSwap(ci,dest,'Chest'); check(names(g)[ci]===dest,'fixture: combined card not swapped: '+names(g));
+      addExerciseToToday(pd); check(!names(g).includes(pd)&&!names(g).includes(rd),'mode added while the combined card is pending reset: '+names(g));
+      // Older data that already holds a mode: reset refuses rather than restore beside it.
+      g.exList.push({n:pd,t:'Chest',sets:3,reps:12,rest:60,p:2,added:true}); g.exercises[g.exList.length-1]={sets:[]}; g.exOrder&&g.exOrder.push(g.exList.length-1);
+      const pre=names(g).join('|'); undoSwap(ci); check(names(g).join('|')===pre&&!names(g).includes(combo),'reset restored the combined card beside a mode: '+names(g));
+      // R11-2: complete, not-hard sessions add a rep when no heavier setting can be earned.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(w,reps)=>{ const x={...history('2026-09-29',reps.map(n=>({...set(w,n),targetReps:reps[0],repTop:12})),le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:reps[0],plannedWorkSets:3}); return x; };
+      for(const [w,r,want] of [[50,12,13],[50,14,15],[180,12,13],[100,12,13],[50,20,20]]){ S.history=[h(w,[r,r,r])]; const p=getProgression(le,10,3,1);
+        check(p.weight===w&&p.reps===want,w+'×'+r+': '+JSON.stringify(p)); }
       gym.loading=keep;
     });
     test('the workout picked in the switcher is highlighted green', () => {

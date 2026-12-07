@@ -374,3 +374,11 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 
 - **The old combined fly-machine card** in a workout started before the update also blocks swapping another card to either fly movement.
 - **When the next weight setting is more than a 10 % jump**, an early finish or a very hard session keeps the reps already reached (for example 50 lb × 14), the same as at the heaviest setting. This matches the card's "keep adding reps" advice.
+
+### December 6, 2026 (later): Codex review round 11 on PR #13
+
+- **Resetting an old combined fly-machine swap** can no longer leave three cards for one machine. The separate fly movements can't be added while it's waiting, and the reset is refused if one is already there.
+- **Supersedes "at an equipment cap the reps already earned are held"** (above) for complete, not-hard sessions.
+  - When no heavier setting can be earned, either at the top of the stack or because the next step is over 10 %, the aim now rises one rep past the weakest set.
+  - It stops 8 reps past the range top. This follows the card's "keep adding reps" advice, so a coarse machine keeps progressing (Plotkin 2022: added reps grow muscle and strength about as well as added load).
+  - Hard or unfinished sessions still hold their reps.
