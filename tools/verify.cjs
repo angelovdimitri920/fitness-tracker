@@ -2786,6 +2786,69 @@ let server, browser;
       getActiveGym().loading={'Cable Low Row':{min:5,step:15,max:200}};
       check(nextProgressionWeight('Cable Low Row',95,'chestcore',true)===95,'coarse stack overshot sensible increment');
     });
+    // December 7: removing a specialty extra on one card re-planned the day's extras, so the
+    // technique moved to the next card up (the athlete's backup showed rest-pause removed on
+    // three cards in a row). Every card change must stay on that card.
+    test('a card\'s specialty or set change never moves, adds or removes extras on another card', () => {
+      const snap=g=>g.exList.map((e,i)=>JSON.stringify([e.n,!!(g.exercises[i]||{}).skipped,((g.exercises[i]||{}).sets||[]).map(s=>[s.type||'wk',!!s.spec,!!s.done])]));
+      const actions={
+        remove:(g,i)=>{const si=g.exercises[i].sets.findIndex(s=>s.spec&&!s.done);if(si<0)return false;removeExtraSet(i,si);},
+        drop:(g,i)=>{const si=g.exercises[i].sets.findIndex(s=>s.spec&&s.type==='ds');if(si<0)return false;removeDropSet(i,si);},
+        retype:(g,i)=>{const si=g.exercises[i].sets.findIndex(s=>s.spec);if(si<0)return false;updateSetType(i,si,g.exercises[i].sets[si].type==='fl'?'ds':'fl',null);},
+        skip:(g,i)=>toggleSkipExercise(i),
+        add:(g,i)=>addExtraSet(i,'wk'),
+        weight:(g,i)=>updateSet(i,0,'weight','5'),
+      };
+      let specCards=0;
+      for(const [split,focus] of [['upper','general'],['lower','general'],['push','muscle'],['pull','tone'],['fullbody','endurance']]){
+        const k=liveReset(split); S.weekFocus=focus; _advSuggestEnabled=true; buildTodayWorkout();
+        const base=JSON.stringify(S), n=S.sessions[k].gym.exList.length;
+        for(const [an,fn] of Object.entries(actions)) for(let i=0;i<n;i++){
+          S=JSON.parse(base); buildTodayWorkout(); let g=S.sessions[k].gym; const before=snap(g);
+          if(fn(g,i)===false) continue; if(an==='remove') specCards++;
+          buildTodayWorkout(); g=S.sessions[k].gym; const after=snap(g);
+          const mp=machinePairOf(g.exList[i].n), partner=mp&&!mp.combined?g.exList.findIndex(e=>e.n===mp.partner):-1;
+          after.forEach((a,j)=>{ if(j!==i&&j!==partner) check(a===before[j],split+'/'+focus+' '+an+' on '+g.exList[i].n+' changed '+g.exList[j].n+': '+before[j]+' -> '+a); });
+        }
+      }
+      check(specCards>=5,'too few specialty extras exercised: '+specCards);
+      _advSuggestEnabled=false;
+    });
+    test('specialty extras are decided once per plan and re-decided only for a new plan', () => {
+      const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+      let g=S.sessions[k].gym; const slots=JSON.stringify(g.specPlan&&g.specPlan.slots);
+      check(slots&&slots!=='{}','no stored assignments');
+      const ei=g.exList.findIndex((e,i)=>g.exercises[i].sets.some(s=>s.spec)), si=g.exercises[ei].sets.findIndex(s=>s.spec);
+      removeExtraSet(ei,si); buildTodayWorkout(); g=S.sessions[k].gym;
+      check(JSON.stringify(g.specPlan.slots)===slots,'assignments changed after a removal');
+      check(!g.exercises[ei].sets.some(s=>s.spec),'removed extra came back');
+      toggleAdvSuggest(); toggleAdvSuggest(); g=S.sessions[k].gym;
+      check(JSON.stringify(g.specPlan.slots)===slots&&!g.exercises[ei].sets.some(s=>s.spec),'switch off/on re-decided the day');
+      setIntensity('full'); g=S.sessions[k].gym;
+      check(g.specPlan&&g.specPlan.key===sessionPlanKey(k),'a new plan kept the old assignments');
+      // A session started before assignments were stored keeps what its cards show.
+      const k2=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout(); g=S.sessions[k2].gym;
+      const held=g.exList.findIndex((e,i)=>g.exercises[i].sets.some(s=>s.spec)); delete g.specPlan;
+      const t=g.exercises[held].sets.find(s=>s.spec).type;
+      buildTodayWorkout(); g=S.sessions[k2].gym;
+      check(g.specPlan.slots[t]===g.exList[held].n,'legacy session re-decided its extras');
+      _advSuggestEnabled=false;
+    });
+    test('program days keep their built-in core, arm and glute work at Standard', () => {
+      // Build Muscle's long rests leave room for one built-in movement at Standard (Full has the
+      // rest), and none on Full Body, whose four movement patterns already fill it.
+      const want={upper:[['biceps','triceps']],lower:['core','glutes'],push:['triceps','core'],pull:['biceps','core'],fullbody:['core']};
+      for(const focus of ['general','muscle','tone']) for(const split of Object.keys(want)){
+        const k=liveReset(split); S.weekFocus=focus; buildTodayWorkout(); S.sessions[k].gym.intensity='standard'; buildTodayWorkout();
+        const groups=S.sessions[k].gym.exList.map(e=>getMG(e.n));
+        (focus==='muscle'?(split==='fullbody'?[]:[want[split].flat()]):want[split]).forEach(gr=>check([].concat(gr).some(x=>groups.includes(x)),split+'/'+focus+' has no '+gr+': '+names(S.sessions[k].gym).join(', ')));
+      }
+    });
+    test('a first selectorized incline press starts like the chest press machine', () => {
+      reset(); S.history=[];
+      const p=getProgression('Incline Chest Press Machine',10,3,1), flat=getProgression('Chest Press Machine',10,3,1);
+      check(p.weight===flat.weight&&p.weight>=80,'incline machine estimate '+p.weight+' vs flat '+flat.weight);
+    });
     reset(); saveS();
     return results;
   });

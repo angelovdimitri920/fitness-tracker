@@ -4324,6 +4324,11 @@ var EX_TO_STRENGTH = {
 'Close-Grip Bench Press':'bench','Plate-Loaded Decline Press':'bench',
 'Plate-Loaded Chest Press':'bench','Plate-Loaded Supine Press':'bench',
 'Chest Press Machine':'bench','Pec Deck / Fly Machine':'bench',
+// Two-handed selectorized press variants start like the Chest Press Machine; without a
+// reference they fell to the generic 40 lb guess (35 lb on a first incline machine).
+'Incline Chest Press Machine':'bench','Decline Chest Press Machine':'bench',
+'Close-Grip Chest Press Machine':'bench','Wide-Grip Chest Press Machine':'bench',
+'Reverse-Grip Chest Press Machine':'bench','Neutral-Grip Shoulder Press Machine':'ohp',
 'Smith Machine Bench Press':'bench',
 'Cable Chest Fly (High)':'bench','Cable Chest Fly (High to Low)':'bench',
 'Cable Chest Press (Standing)':'bench','Cable Chest Fly':'bench',
@@ -5062,15 +5067,19 @@ function getLastExSession(exName, overrideFocus, curLead, minSets){
   return null;
 }
 
-var WTPL={upper:{focus:'Upper Body',exercises:[{n:'Bench Press (Barbell)',t:'Chest · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Cable Low Row',t:'Back · Biceps',sets:4,reps:10,rest:75,p:1},{n:'Lat Pull-Down Machine',t:'Lats · Biceps',sets:3,reps:12,rest:60,p:1},{n:'Incline Dumbbell Press',t:'Upper Chest · Shoulders',sets:3,reps:10,rest:75,p:2},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:2},{n:'Dumbbell Bicep Curls',t:'Biceps',sets:3,reps:12,rest:60,p:3}],cardio:[{n:'Stair Stepper',dur:20,tgt:'Moderate pace, level 6-9  --  steady-state cardio finisher, elevates heart rate without upper body fatigue'}]},lower:{focus:'Lower Body',exercises:[{n:'Barbell Back Squat',t:'Quads · Glutes',sets:4,reps:6,rest:120,p:1},{n:'Dumbbell Reverse Lunge',t:'Quads · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Romanian Deadlift (Dumbbell)',t:'Hamstrings · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Leg Extension Machine',t:'Quads',sets:3,reps:15,rest:60,p:2},{n:'Seated Leg Curl Machine',t:'Hamstrings',sets:3,reps:15,rest:60,p:2},{n:'Calf Extension Machine',t:'Calves',sets:4,reps:15,rest:45,p:2},{n:'Hip Abductor / Adductor Machine',t:'Inner/Outer Thigh',sets:3,reps:15,rest:45,p:3}],cardio:[{n:'Fan Bike (HIIT)',dur:15,tgt:'20s on / 40s off x15'}]},fullbody:{focus:'Full Body',exercises:[
+// Built-in add-on slots (p:1.5, December 2026): each program day keeps its core, arm or
+// glute movement right after the main lifts (Upper: triceps + biceps; Lower: hip machine +
+// core; Push: triceps + core; Pull: biceps + core; Full Body: core). The athlete rarely ran
+// the separate Core / Arms / Glutes days, so these are no longer the first slots cut for time.
+var WTPL={upper:{focus:'Upper Body',exercises:[{n:'Bench Press (Barbell)',t:'Chest · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Cable Low Row',t:'Back · Biceps',sets:4,reps:10,rest:75,p:1},{n:'Lat Pull-Down Machine',t:'Lats · Biceps',sets:3,reps:12,rest:60,p:1},{n:'Incline Dumbbell Press',t:'Upper Chest · Shoulders',sets:3,reps:10,rest:75,p:2},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:1.5},{n:'Dumbbell Bicep Curls',t:'Biceps',sets:3,reps:12,rest:60,p:1.5}],cardio:[{n:'Stair Stepper',dur:20,tgt:'Moderate pace, level 6-9  --  steady-state cardio finisher, elevates heart rate without upper body fatigue'}]},lower:{focus:'Lower Body',exercises:[{n:'Barbell Back Squat',t:'Quads · Glutes',sets:4,reps:6,rest:120,p:1},{n:'Dumbbell Reverse Lunge',t:'Quads · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Romanian Deadlift (Dumbbell)',t:'Hamstrings · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Leg Extension Machine',t:'Quads',sets:3,reps:15,rest:60,p:2},{n:'Seated Leg Curl Machine',t:'Hamstrings',sets:3,reps:15,rest:60,p:2},{n:'Calf Extension Machine',t:'Calves',sets:4,reps:15,rest:45,p:2},{n:'Hip Abductor / Adductor Machine',t:'Glutes · Inner/Outer Thigh',sets:3,reps:15,rest:45,p:1.5},{n:'Abdominal Crunch Machine',t:'Core',sets:3,reps:15,rest:45,p:1.5}],cardio:[{n:'Fan Bike (HIIT)',dur:15,tgt:'20s on / 40s off x15'}]},fullbody:{focus:'Full Body',exercises:[
 {n:'Smith Machine Squat',t:'Quads · Glutes',sets:3,reps:10,rest:120,p:1},
 {n:'Chest Press Machine',t:'Chest · Triceps',sets:3,reps:10,rest:120,p:1},
 {n:'Romanian Deadlift (Dumbbell)',t:'Hamstrings · Glutes',sets:3,reps:10,rest:120,p:1},
 {n:'Cable Low Row',t:'Back · Biceps',sets:3,reps:10,rest:120,p:1},
 {n:'Dumbbell Shoulder Press',t:'Shoulders · Triceps',sets:3,reps:10,rest:90,p:2},
 {n:'Calf Extension Machine',t:'Calves',sets:3,reps:12,rest:60,p:2},
-{n:'Plank',t:'Core',sets:3,reps:30,rest:60,p:3}
-],cardio:[{n:'Stair Stepper',dur:20,tgt:'Level 6-9, steady pace  --  lower body cardio finisher'}]},glutes:{focus:'Glutes & Legs Hypertrophy',exercises:[{n:'Deadlifts (Barbell)',t:'Full Posterior Chain',sets:4,reps:5,rest:120,p:1},{n:'Plate-Loaded Hack Squat',t:'Quads · Glutes',sets:4,reps:10,rest:90,p:1},{n:'Hip Thrust Machine',t:'Glutes · Hamstrings',sets:4,reps:12,rest:75,p:1},{n:'High Foot Placement Press',t:'Glutes emphasis · Quads',sets:3,reps:12,rest:75,p:2},{n:'Prone Leg Curl Machine',t:'Hamstrings',sets:3,reps:12,rest:60,p:2},{n:'Plate-Loaded Standing Calf',t:'Gastrocnemius',sets:4,reps:15,rest:45,p:2},{n:'Glute Kickback Machine',t:'Glutes',sets:3,reps:15,rest:45,p:3}],cardio:[{n:'Stair Stepper',dur:20,tgt:'Level 8-12'}]},arms:{focus:'Shoulders, Arms + Cardio',exercises:[{n:'Barbell Overhead Press',t:'All Deltoids · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Dumbbell Lateral Raises',t:'Lateral Deltoids',sets:4,reps:12,rest:60,p:1},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:1},{n:'Triceps Extension Machine',t:'Triceps',sets:3,reps:12,rest:60,p:2},{n:'Dependent Curl Machine',t:'Biceps peak',sets:3,reps:12,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:2},{n:'Rotary Torso Machine',t:'Obliques',sets:3,reps:15,rest:45,p:3}],cardio:[{n:'Elliptical Machine',dur:20,tgt:'Resistance 10-14, moderate pace  --  low-impact cardio finisher that complements arm training'}]},push:{focus:'Push Day',exercises:[{n:'Bench Press (Barbell)',t:'Chest · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Plate-Loaded Incline Press',t:'Upper Chest',sets:3,reps:10,rest:75,p:1},{n:'Plate-Loaded Shoulder Press',t:'Deltoids · Triceps',sets:3,reps:10,rest:75,p:1},{n:'Dumbbell Lateral Raises',t:'Lateral Deltoids',sets:3,reps:12,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:2},{n:'Triceps Extension Machine',t:'Triceps',sets:3,reps:10,rest:60,p:3}],cardio:[{n:'Treadmill (Incline Walk)',dur:15,tgt:'Brisk pace'}]},pull:{focus:'Pull Day',exercises:[{n:'Lat Pull-Down Machine',t:'Lats · Biceps',sets:4,reps:8,rest:90,p:1},{n:'Cable Low Row',t:'Middle Back · Lats',sets:4,reps:10,rest:75,p:1},{n:'Plate-Loaded Seated Row',t:'Middle Back',sets:3,reps:10,rest:75,p:1},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:2},{n:'Dumbbell Bicep Curls',t:'Biceps',sets:3,reps:10,rest:60,p:2},{n:'Hammer Curls (Dumbbells)',t:'Biceps',sets:3,reps:12,rest:60,p:3}],cardio:[{n:'Rowing Machine',dur:15,tgt:'Steady moderate'}]},core:{focus:'Core & Stability',exercises:[{n:'Abdominal Crunch Machine',t:'Core',sets:4,reps:15,rest:45,p:1},{n:'Rotary Torso Machine',t:'Obliques \xB7 Core',sets:3,reps:15,rest:45,p:1},{n:'Decline Bench Sit-Up',t:'Abs · Hip Flexors',sets:3,reps:12,rest:45,p:2},{n:'Back Extension Machine',t:'Lower Back',sets:3,reps:15,rest:45,p:1},{n:'Cable Wood Chop',t:'Obliques \xB7 Core',sets:3,reps:12,rest:45,p:2},{n:'Plank',t:'Core',sets:3,reps:1,rest:60,p:3},{n:'Side Plank',t:'Obliques \xB7 Core',sets:3,reps:1,rest:60,p:3},{n:'Dead Bug',t:'Core \xB7 Stability',sets:3,reps:10,rest:45,p:3}],cardio:[{n:'Elliptical Machine',dur:15,tgt:'Light resistance, focus on core engagement throughout'}]}};
+{n:'Abdominal Crunch Machine',t:'Core',sets:3,reps:15,rest:45,p:1.5}
+],cardio:[{n:'Stair Stepper',dur:20,tgt:'Level 6-9, steady pace  --  lower body cardio finisher'}]},glutes:{focus:'Glutes & Legs Hypertrophy',exercises:[{n:'Deadlifts (Barbell)',t:'Full Posterior Chain',sets:4,reps:5,rest:120,p:1},{n:'Plate-Loaded Hack Squat',t:'Quads · Glutes',sets:4,reps:10,rest:90,p:1},{n:'Hip Thrust Machine',t:'Glutes · Hamstrings',sets:4,reps:12,rest:75,p:1},{n:'High Foot Placement Press',t:'Glutes emphasis · Quads',sets:3,reps:12,rest:75,p:2},{n:'Prone Leg Curl Machine',t:'Hamstrings',sets:3,reps:12,rest:60,p:2},{n:'Plate-Loaded Standing Calf',t:'Gastrocnemius',sets:4,reps:15,rest:45,p:2},{n:'Glute Kickback Machine',t:'Glutes',sets:3,reps:15,rest:45,p:3}],cardio:[{n:'Stair Stepper',dur:20,tgt:'Level 8-12'}]},arms:{focus:'Shoulders, Arms + Cardio',exercises:[{n:'Barbell Overhead Press',t:'All Deltoids · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Dumbbell Lateral Raises',t:'Lateral Deltoids',sets:4,reps:12,rest:60,p:1},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:1},{n:'Triceps Extension Machine',t:'Triceps',sets:3,reps:12,rest:60,p:2},{n:'Dependent Curl Machine',t:'Biceps peak',sets:3,reps:12,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:2},{n:'Rotary Torso Machine',t:'Obliques',sets:3,reps:15,rest:45,p:3}],cardio:[{n:'Elliptical Machine',dur:20,tgt:'Resistance 10-14, moderate pace  --  low-impact cardio finisher that complements arm training'}]},push:{focus:'Push Day',exercises:[{n:'Bench Press (Barbell)',t:'Chest · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Plate-Loaded Incline Press',t:'Upper Chest',sets:3,reps:10,rest:75,p:1},{n:'Plate-Loaded Shoulder Press',t:'Deltoids · Triceps',sets:3,reps:10,rest:75,p:1},{n:'Dumbbell Lateral Raises',t:'Lateral Deltoids',sets:3,reps:12,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:1.5},{n:'Triceps Extension Machine',t:'Triceps',sets:3,reps:10,rest:60,p:3},{n:'Rotary Torso Machine',t:'Obliques · Core',sets:3,reps:15,rest:45,p:1.5}],cardio:[{n:'Treadmill (Incline Walk)',dur:15,tgt:'Brisk pace'}]},pull:{focus:'Pull Day',exercises:[{n:'Lat Pull-Down Machine',t:'Lats · Biceps',sets:4,reps:8,rest:90,p:1},{n:'Cable Low Row',t:'Middle Back · Lats',sets:4,reps:10,rest:75,p:1},{n:'Plate-Loaded Seated Row',t:'Middle Back',sets:3,reps:10,rest:75,p:1},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:2},{n:'Dumbbell Bicep Curls',t:'Biceps',sets:3,reps:10,rest:60,p:1.5},{n:'Hammer Curls (Dumbbells)',t:'Biceps',sets:3,reps:12,rest:60,p:3},{n:"Captain's Chair Leg Raise",t:'Lower Abs · Hip Flexors',sets:3,reps:12,rest:45,p:1.5}],cardio:[{n:'Rowing Machine',dur:15,tgt:'Steady moderate'}]},core:{focus:'Core & Stability',exercises:[{n:'Abdominal Crunch Machine',t:'Core',sets:4,reps:15,rest:45,p:1},{n:'Rotary Torso Machine',t:'Obliques \xB7 Core',sets:3,reps:15,rest:45,p:1},{n:'Decline Bench Sit-Up',t:'Abs · Hip Flexors',sets:3,reps:12,rest:45,p:2},{n:'Back Extension Machine',t:'Lower Back',sets:3,reps:15,rest:45,p:1},{n:'Cable Wood Chop',t:'Obliques \xB7 Core',sets:3,reps:12,rest:45,p:2},{n:'Plank',t:'Core',sets:3,reps:1,rest:60,p:3},{n:'Side Plank',t:'Obliques \xB7 Core',sets:3,reps:1,rest:60,p:3},{n:'Dead Bug',t:'Core \xB7 Stability',sets:3,reps:10,rest:45,p:3}],cardio:[{n:'Elliptical Machine',dur:15,tgt:'Light resistance, focus on core engagement throughout'}]}};
 // Ordered alternatives for the same movement slot. A station can serve several
 // movements without combining their loads or their histories.
 var GYM_MOVEMENT_OPTIONS=[
@@ -9867,7 +9876,9 @@ function dropSwapPartners(k,g,idx){
   });
 }
 // Swap records are keyed by list index: a replaced plan takes all of them with it.
-function clearSwapState(g){ if(!g) return; g.swapOriginals={}; g.swapOriginalData={}; g.swapLinked={}; g.swapPairAdded={}; }
+// Called wherever the whole exercise list is rebuilt (re-plan, intensity, template, reset),
+// which is also when today's specialty assignments are decided afresh.
+function clearSwapState(g){ if(!g) return; g.swapOriginals={}; g.swapOriginalData={}; g.swapLinked={}; g.swapPairAdded={}; delete g.specPlan; }
 // Is this slot part of a machine-pair swap that can still be undone?
 function _inPairSwap(g,i){
   if(!g) return false;
@@ -28586,11 +28597,43 @@ function planSpecialtySets(exs,focus,intensity,exData){
   }
   return plan;
 }
+// Which exercise holds each specialty technique today: {type: exercise name}. Decided once
+// per plan and stored on the session, so nothing done on one card (removing or retyping
+// its extra, skipping it, swapping it, typing a weight) can move a technique onto another
+// card. A removed or skipped extra is simply gone for the day. Only a whole new plan
+// (split / focus / intensity / gym change, template, reset — clearSwapState) re-decides.
+function specialtyAssignments(k,sess,exs,focus,intensity){
+  var key=sessionPlanKey(k), sp=sess.specPlan;
+  if(sp&&sp.key===key&&sp.slots) return sp.slots;
+  var slots={}, found=false;
+  // A session started before assignments were stored: keep what its cards already show
+  // (an extra, or one the athlete removed) rather than re-deciding over their edits.
+  exs.forEach(function(ex,i){
+    var d=sess.exercises&&sess.exercises[i]; if(!d||!ex) return;
+    (d.sets||[]).forEach(function(x){ if(x&&x.spec&&x.type&&!slots[x.type]){ slots[x.type]=ex.n; found=true; } });
+    if(d.specRemoved&&!slots[d.specRemoved]){ slots[d.specRemoved]=ex.n; found=true; }
+  });
+  if(!found){
+    var plan=planSpecialtySets(exs,focus,intensity,sess.exercises);
+    Object.keys(plan).forEach(function(i){ if(exs[i]) slots[plan[i]]=exs[i].n; });
+  }
+  sess.specPlan={key:key,slots:slots};
+  return slots;
+}
 // Reconcile the automatic extras while preserving completed or customized sets.
 function applySpecialtySets(k,sess,exs,focus,intensity){
   if(!isLiveSession(k)) return;
   var on=specialtySetsOn()&&!(sess._cardioPlan&&sess._cardioPlan.skipSpecialty);
-  var plan=on?planSpecialtySets(exs,focus,intensity,sess.exercises):{}, changed=false;
+  var plan={}, changed=false;
+  if(on){
+    var slots=specialtyAssignments(k,sess,exs,focus,intensity);
+    Object.keys(slots).forEach(function(type){
+      var i=exs.findIndex(function(ex){ return ex&&ex.n===slots[type]&&!ex.carried; });
+      var d=i>=0&&sess.exercises[i];
+      if(i<0||plan[i]||(d&&d.skipped)) return;
+      plan[i]=type;
+    });
+  }
   exs.forEach(function(ex,i){
     if(!sess.exercises[i]) sess.exercises[i]={sets:[]};
     var d=sess.exercises[i], want=plan[i];

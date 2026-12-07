@@ -11,6 +11,15 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
   - this file.
 - **Repo is clean:** the only branches are `main` and the PR #14 branch, and there are no extra worktrees. The leftovers from #12/#13 were deleted on 2026-12-07.
 
+## In progress (2026-12-07)
+- **Branch `fix/specialty-leak-and-addons`** (one PR):
+  - Specialty extras stay on their card. Removing one no longer moves it to the card above.
+  - Core, arm and glute slots are built into the Upper / Lower / Push / Pull / Full Body templates.
+  - First-time selectorized press variants get a realistic starting weight.
+- **Details:** `docs/TRAINING_AUDIT.md`, December 7 addendum.
+- **Tests:** 278 PASS, `Browser errors: []`.
+- **Review tier:** high-risk (core training logic).
+
 ## Where it stopped (handoff)
 - **Once PR #14 merges:** `main` holds the rules files, and no PR is open.
 - **The next chat** starts in `W:\Claude\fitness-tracker` with the worktree option off. It runs the start-up checks, pulls `main`, and asks the owner which item from "Next" to take. Then: one branch, a draft PR early.
