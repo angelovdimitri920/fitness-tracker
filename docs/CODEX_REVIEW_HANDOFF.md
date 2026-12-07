@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 269 PASS, 0 failures, 0 browser errors. Rounds 1–8 are fixed (§9–§16). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 270 PASS, 0 failures, 0 browser errors. Rounds 1–9 are fixed (§9–§17). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -326,3 +326,14 @@ All fixes below are covered by the test "Codex round 8: legacy combined card on 
 | R8-2 | **Hard sessions at the heaviest setting hold their reps.** In the in-range branch, the aim cap includes the completed reps when no heavier setting exists. At 180 lb max, 3×14 with RPE 9.5 holds 180 × 14, the same as without RPE. |
 
 `npm test`: 269 PASS, 0 failures, 0 browser errors.
+
+## 17. Codex round 9 on `75f6c79`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 9: library beside a legacy combined card, early finish at the heaviest setting".
+
+| # | Fix |
+| --- | --- |
+| R9-1 | **A legacy combined card occupies its station.** The library marks both modes as already in the workout while a combined card is present, and the combined listing while both modes are present. `addExerciseToToday` refuses a mode beside a combined card and leaves the card and its log alone. |
+| R9-2 | **An early finish keeps above-range reps.** The fallback for an incomplete session caps the aim at the earning count on a coarse stack, or at the completed reps at the heaviest setting, instead of the range top. At 180 lb max, three of four sets at 14 hold 180 × 14, with or without RPE 9.5. |
+
+`npm test`: 270 PASS, 0 failures, 0 browser errors.

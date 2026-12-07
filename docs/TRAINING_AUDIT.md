@@ -364,3 +364,8 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 
 - **Workouts started before the update.** When one still holds the old combined hip-machine card, Repeat Last keeps that card and its log, and doesn't add the two separate hip cards beside it.
 - **At the heaviest setting, a hard session holds its reps.** It is no longer cut back to the range top, so the athlete keeps working toward more reps.
+
+### December 6, 2026 (later): Codex review round 9 on PR #13
+
+- **A workout started before the update** that still holds the old combined hip-machine card won't take either separate hip movement from the library beside it.
+- **Ending early at the heaviest setting** keeps the reps the completed sets reached. The session still doesn't count toward progression.

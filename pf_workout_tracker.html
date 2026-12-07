@@ -4869,7 +4869,10 @@ if(lastSession){
   // Keep the previous result as the starting point, including a manually lowered target.
   // At an equipment cap (no heavier step exists) the reps already earned are held, even
   // above the range ceiling — dropping them would be a step backwards.
-  var nextReps=lastSession.editedReps?lastR:lastSession.ceilingHit?Math.max(rule.floor,lastR):Math.max(rule.floor,Math.min(rule.ceil,lastR));
+  // An unfinished session keeps the reps its completed sets reached when they sit above the
+  // range at the heaviest setting or on a coarse stack (Codex R9-2); it just doesn't progress.
+  var _holdCap=Math.max(rule.ceil,_coarseCap,lastW>0&&!hasHeavierSetting(exName,lastW)?lastR:0);
+  var nextReps=lastSession.editedReps?lastR:lastSession.ceilingHit?Math.max(rule.floor,lastR):Math.max(rule.floor,Math.min(_holdCap,lastR));
   return {weight:lastW,reps:nextReps,sets:targetSets,badge:'prev',msg:'previous work sets'};
 }
 
@@ -9455,7 +9458,13 @@ function renderExerciseLibrary(){
   var availOnly=!!((el('exLibAvailOnly')||{}).checked);
   var gym=_exLibGymEquipment();
   var k=dKey(vDate), used={};
-  if(_exLib.mode==='add'){ (getRenderedExList(k)||[]).forEach(function(e){ if(e&&e.n) used[e.n]=1; }); }
+  if(_exLib.mode==='add'){ (getRenderedExList(k)||[]).forEach(function(e){ if(e&&e.n) used[e.n]=1; });
+    // A machine is in the workout whether it shows as its combined card or as both modes.
+    SAME_MACHINE_PAIRS.forEach(function(p){
+      if(p.combined.some(function(n){return used[n];})) p.modes.forEach(function(n){used[n]=1;});
+      if(p.modes.every(function(n){return used[n];})) p.combined.forEach(function(n){used[n]=1;});
+    });
+  }
   var equipment=Array.from(new Set(EQUIPMENT_CATALOGUE.flatMap(function(section){
     return section.items.filter(function(item){return _exLib.mode!=='add'||equipmentCategory(item.n,section.id)!=='cardio';}).map(function(item){return item.n;});
   }).concat(gym.equipment.filter(function(name){
@@ -9537,6 +9546,10 @@ function addExerciseToToday(name){
     name=_miss[0];
   }
   if((getRenderedExList(k)||[]).some(function(e){return e.n===name;})){showToast('Already in this workout');return;}
+  // A legacy combined card already holds this machine (Codex R9-1): leave it and its log.
+  if(_cmp&&!_cmp.combined&&(getRenderedExList(k)||[]).some(function(e){return _cmp.pair.combined.indexOf(e.n)>=0;})){
+    showToast('That machine is already in this workout');return;
+  }
   if(key==='gym'){ var _rs=_reservedFor(g,k,name); if(_rs){ showToast('Reset the swap that replaced '+_rs+' first');return; } }
   if(!isExerciseAvailable(name,_exLibGymEquipment().equipment)){showToast(name+' needs equipment this gym doesn\'t have');return;}
   var meta=allLibraryExercises().find(function(e){return e.n===name;})||{n:name,t:''};

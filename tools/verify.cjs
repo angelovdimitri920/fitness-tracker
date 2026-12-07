@@ -2227,6 +2227,26 @@ let server, browser;
       for(const rpe of [9.5,0]){ S.history=[h(rpe)]; const p=getProgression(le,10,3,1); check(p.weight===180&&p.reps===14,'at max, rpe '+rpe+': '+JSON.stringify(p)); }
       gym.loading=keep;
     });
+    test('Codex round 9: library beside a legacy combined card, early finish at the heaviest setting', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R9-1: a legacy combined card occupies its station for the library.
+      let k=liveReset('lower'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      addExerciseToToday(ad); addExerciseToToday(ab);
+      check(names(g).join('|')===before&&g.exercises[ci].sets[0].done,'library added a mode beside a legacy card: '+names(g));
+      // R9-2: an early finish above the range at the heaviest setting keeps the reps.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      for(const rpe of [9.5,0]){
+        const sets=[14,14,14].map((n,i)=>({...set(180,n),targetReps:14,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})).concat([{...set(180,14),done:false,targetReps:14,repTop:12}]);
+        const x={...history('2026-09-29',sets,le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:4});
+        S.history=[x]; const p=getProgression(le,10,4,1); check(p.weight===180&&p.reps===14,'early finish at max, rpe '+rpe+': '+JSON.stringify(p));
+      }
+      gym.loading=keep;
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();
