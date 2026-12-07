@@ -29,7 +29,7 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
 - **Decision for the owner:** the backup logs hip adduction and abduction alternately inside one combined exercise. That history stays unsplit until the owner says which weight belongs to which mode.
 - **Real-iPhone checks**, never verified on the device: the auto-start workout clock, screen wake lock, timer notifications and background timing.
 - **Owner:** confirm the empty weights of the bars and sleds actually used (the ⚖️ chip on the exercise card).
-- **Doc cleanup.** `HANDOFF-CLAUDE.md` still says no path may edit below 3 work sets. Since December 6, athletes may edit 1–10 per exercise per day; only the *prescription* floor is 3. Fix or retire that file and point it here.
+- **Doc cleanup.** `HANDOFF-CLAUDE.md` still says no path may edit below 3 work sets. Since December 6, athletes may edit 1–10 per exercise per day; only the *prescription* floor is 3. Fix or retire that file and point it here. `CLAUDE.md` also calls a live session "today or later"; the code (`isLiveSession`) also counts an unsaved past workout whose clock is still running (the precise rule is in `AGENTS.md`). No test covers that past-midnight case.
 - **Backlog** (`HANDOFF-CLAUDE.md`):
   - Workout: warm-up-ramp auto-fill; edit a past session's sets in History.
   - Running: GPX import.
