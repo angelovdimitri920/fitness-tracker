@@ -724,7 +724,8 @@ let server, browser;
     test('equipment cap holds earned reps instead of promising a zero-load increase', () => {
       reset();S.weekFocus='muscle';const name='Dumbbell Shoulder Press';
       S.history=[history('2026-09-29',[set(75,12),set(75,12),set(75,12)],name)];
-      const p=getProgression(name,9,3,1);check(p.weight===75&&p.reps===12&&p.badge==='prev',JSON.stringify(p));
+      // No heavier dumbbell: never a phantom load step; since round 11 (R11-2) reps keep climbing.
+      const p=getProgression(name,9,3,1);check(p.weight===75&&p.reps===13&&/\+1 rep/.test(p.msg),JSON.stringify(p));
     });
     test('body weight and measurements support metric entry and same-day correction', () => {
       reset();S.profile.weightUnit='kg';buildBodyPage();const today=dKey(new Date());
@@ -936,7 +937,8 @@ let server, browser;
       const k=liveReset('upper'); buildTodayWorkout();
       S.workoutTemplates=[{id:1,v:2,name:'Test tpl',baseSplit:'upper',intensity:'full',focus:'tone',exercises:[{n:'Pec Deck / Fly Machine',t:'Chest',sets:3,reps:12,rest:60},{n:'Lat Pull-Down Machine',t:'Back',sets:3,reps:12,rest:60},{n:'Leg Extension Machine',t:'Quads',sets:3,reps:12,rest:60}]}];
       applyWorkoutTemplate(1); const g=S.sessions[k].gym;
-      check(g.exListPinned&&names(g).join()==='Pec Deck / Fly Machine,Lat Pull-Down Machine,Leg Extension Machine','template undone: '+names(g));
+      // The pec deck's rear-delt mode rides along: same machine, done back to back.
+      check(g.exListPinned&&names(g).join()==='Pec Deck / Fly Machine,Pec Fly / Rear Delt (Rear),Lat Pull-Down Machine,Leg Extension Machine','template undone: '+names(g));
     });
     test('home lifts read home history for last-session, PREV and stall checks', () => {
       const k=homeReset('hpush'); const n=S.sessions[k].home.exList[0].n;
@@ -1432,6 +1434,7 @@ let server, browser;
       document.querySelectorAll('.mo').forEach(m=>m.classList.remove('show'));
     });
     // ── Gym Quick fits 30–45 min: short-end rests, then skip the finisher ────────
+    const g_hasPair=()=>(GS(dKey(vDate)).exList||[]).some(e=>e.pair);
     test('every Gym Quick session is planned within 30–45 min with ≥3 work sets and in-range rests', () => {
       const bad=[];
       for(const sp of ['push','pull','lower','upper','fullbody','glutes','arms','core']) for(const f of Object.keys(FOCUS_META).filter(f=>!FOCUS_META[f].homeOnly)) for(const adv of [false,true]) for(const ss of [false,true]){
@@ -1439,7 +1442,8 @@ let server, browser;
         const g=S.sessions[k].gym, est=Number(el('intEstLine').getAttribute('data-est-mid')), ctx=sp+'/'+f+(adv?'/spec':'')+(ss?'/ss':'');
         // Full Body Strength keeps four heavy lifts at 3-min rests plus its cluster set:
         // documented to run over.
-        const cap=(sp==='fullbody'&&f==='power')?52:45;
+        // A same-machine pair adds its second movement whatever the length (user rule).
+        const cap=(sp==='fullbody'&&f==='power')||g_hasPair(sp,f)?52:45;
         if(!(est>=30&&est<=cap)) bad.push(ctx+': '+est+' min');
         g.exList.forEach(e=>{ if(e.sets<3) bad.push(ctx+': '+e.n+' '+e.sets+' sets'); if(e.rest>QUICK_REST_BY_FOCUS[f]) bad.push(ctx+': '+e.n+' rest '+e.rest); });
         if(f==='tone'&&g.exList.some(e=>e.rest<60)) bad.push(ctx+': tone rest under 60 s');
@@ -1627,10 +1631,11 @@ let server, browser;
       }
       _advSuggestEnabled=false; check(!bad.length,bad.slice(0,12).join('; '));
     });
-    test('adding work sets stops at the focus maximum; removing stops at three', () => {
-      const k=liveReset('push'); S.weekFocus='tone'; buildTodayWorkout(); const g=GS(k), ex=g.exList[1], max=workSetRange(ex,'tone')[1];
-      for(let i=0;i<8;i++) addExtraSet(1,'wk');
-      const wk=g.exercises[1].sets.filter(x=>(x.type||'wk')==='wk'&&!x.spec).length; check(wk===max,'work sets '+wk+' (max '+max+')');
+    test('any number of work sets can be added by hand, up to ten', () => {
+      const k=liveReset('push'); S.weekFocus='tone'; buildTodayWorkout(); const g=GS(k);
+      for(let i=0;i<12;i++) addExtraSet(1,'wk');
+      const wk=g.exercises[1].sets.filter(x=>(x.type||'wk')==='wk'&&!x.spec).length; check(wk===USER_MAX_WORK_SETS,'work sets '+wk+' (max '+USER_MAX_WORK_SETS+')');
+      check(g.exList[1].sets===USER_MAX_WORK_SETS,'added sets undone on render');
       check(workSetRange({n:'Bench Press (Barbell)',p:1},'power')[1]>workSetRange({n:'Dumbbell Lateral Raises',p:3},'endurance')[1],'max does not depend on focus/type');
     });
     test('Full sessions add a set to the main lifts on the strength and muscle focuses', () => {
@@ -1701,6 +1706,8 @@ let server, browser;
       const data=g.exercises[i];
       const inputs=()=>Array.from(document.querySelectorAll('#exCard_'+i+' input[aria-label^="Warm-up"]'));
       check(inputs().length===2&&inputs().every(x=>!x.readOnly),'editable ramp missing');
+      const repInputs=Array.from(document.querySelectorAll('#exCard_'+i+' input[aria-label^="Reps for warm-up"]'));
+      check(repInputs.length===2&&repInputs.every(x=>!x.readOnly),'warm-up reps not editable');
       setWeightEntryMode('Barbell Back Squat','added');buildTodayWorkout();
       inputs()[0].value='10';inputs()[0].dispatchEvent(new Event('input'));
       inputs()[1].value='35';inputs()[1].dispatchEvent(new Event('input'));
@@ -1735,23 +1742,612 @@ let server, browser;
       check(S.history[0].exercises.some(e=>e.name===name&&e.main&&e.replaces==='Barbell Back Squat'),'swap absent from main-lift history');
       check(!Object.values(S.pbs).some(x=>x.exercise==='Barbell Back Squat'),'leg press became a squat record');
     });
-    test('logged set count, weight and reps carry forward with a three-set floor', () => {
-      const k=liveReset('push');S.weekFocus='muscle';buildTodayWorkout();const g=GS(k);
+    test('set edits stay on their own exercise and day; weight and reps carry forward', () => {
+      const k=liveReset('push');S.weekFocus='muscle';S.prefs.autoSuperset=true;buildTodayWorkout();const g=GS(k);
       const i=g.exList.findIndex(e=>e.n==='Bench Press (Barbell)'),data=g.exercises[i],name=g.exList[i].n;
-      const count=()=>data.sets.filter(isStraightWorkSet).length;
+      const count=()=>data.sets.filter(isStraightWorkSet).length, countOf=j=>(g.exercises[j].sets||[]).filter(isStraightWorkSet).length;
+      const before=g.exList.map((e,j)=>countOf(j));
       check(count()===4,'expected four work sets');
       removeExtraSet(i,3);check(count()===3&&g.exList[i].sets===3,'removal was undone on render');
-      removeExtraSet(i,2);check(count()===3,'fell below three work sets');
-      updateSetType(i,2,'rp');check(count()===3,'set type change bypassed floor');
+      removeExtraSet(i,2);removeExtraSet(i,1);check(count()===1,'could not go below three work sets');
+      removeExtraSet(i,0);check(count()===1,'removed the last work set');
+      check(g.exList.every((e,j)=>j===i||countOf(j)===before[j]),'another exercise changed: '+g.exList.map((e,j)=>countOf(j)));
+      // A superset partner keeps its own count when one half changes.
+      const a=Object.keys(g.supersets||{}).map(Number)[0];
+      if(a!=null&&!isNaN(a)){ const b=g.supersets[a], nb=countOf(b); addExtraSet(a,'wk'); check(countOf(b)===nb,'superset partner gained a set'); }
+      addExtraSet(i,'wk');addExtraSet(i,'wk');check(count()===3,'sets not re-added');
       updateSet(i,0,'weight','155');updateSet(i,0,'reps','7');
       updateSet(i,2,'weight','135');updateSet(i,2,'reps','5');
       data.sets.forEach(s=>s.done=true);
       doSaveWorkout(3,'');
       vDate.setDate(vDate.getDate()+1);
       const next=getProgression(name,9,3,1);
-      check(next.weight===135&&next.reps===5,JSON.stringify(next));
-      check(_focusSetCount(WTPL.push.exercises[0],'standard','muscle')===3,'set reduction did not carry');
-      check(_focusSetCount(WTPL.push.exercises[0],'full','muscle')===4,'length stopped affecting carried sets');
+      // The edited weight carries; the aim never sits below the range floor (6 on Muscle).
+      check(next.weight===135&&next.reps===6,JSON.stringify(next));
+      check(_focusSetCount(WTPL.push.exercises[0],'standard','muscle')===4,'a set edit carried into the next workout');
+      check(_focusSetCount(WTPL.push.exercises[0],'full','muscle')===5,'length stopped affecting sets');
+    });
+    test('same-machine movements are always planned together, back to back', () => {
+      const bad=[];
+      for(const f of Object.keys(FOCUS_META).filter(f=>!FOCUS_META[f].homeOnly)) for(const sp of ['push','pull','lower','upper','fullbody','glutes','arms','core']) for(const int of ['quick','standard','full']){
+        const k=liveReset(sp); S.prefs.autoSuperset=true; S.weekFocus=f; S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:int}}; buildTodayWorkout();
+        const g=GS(k), list=g.exList.map(e=>e.n), order=g.exOrder.map(x=>list[x]);
+        for(const p of SAME_MACHINE_PAIRS){
+          const at=p.modes.map(m=>order.indexOf(m));
+          if(at.some(x=>x>=0)&&(at.some(x=>x<0)||Math.abs(at[0]-at[1])!==1)) bad.push(f+'/'+sp+'/'+int+': '+order.join(', '));
+          if(p.combined.some(c=>list.includes(c))) bad.push(f+'/'+sp+'/'+int+': combined listing kept');
+          p.modes.forEach(m=>{ const ix=list.indexOf(m); if(ix>=0&&g.supersets&&g.supersets[ix]!=null&&list[g.supersets[ix]]!==p.modes[0]&&list[g.supersets[ix]]!==p.modes[1]) bad.push(f+'/'+sp+'/'+int+': pair split by a superset'); });
+        }
+      }
+      check(!bad.length,bad.slice(0,6).join('; '));
+      // A swap onto one movement brings its partner, placed right after it.
+      const k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); const g=GS(k);
+      const j=g.exList.findIndex(e=>e.n==='Dumbbell Lateral Raises');
+      if(j>=0){ doSwap(j,'Pec Deck / Fly Machine','Chest'); const list=g.exList.map(e=>e.n), order=g.exOrder.map(x=>list[x]);
+        check(order[order.indexOf('Pec Deck / Fly Machine')+1]==='Pec Fly / Rear Delt (Rear)','swap did not bring the rear-delt mode: '+order.join(', ')); }
+    });
+    test('warm-ups can be removed or given other reps on one exercise only', () => {
+      const k=liveReset('lower'); buildTodayWorkout(); const g=GS(k), i=g.exList.findIndex(e=>e.n==='Barbell Back Squat');
+      check(i>=0,'no squat'); const data=g.exercises[i], n0=countExerciseWarmups(data)[0];
+      const rin=()=>Array.from(document.querySelectorAll('#exCard_'+i+' input[aria-label^="Reps for warm-up"]'));
+      rin()[0].value='7'; rin()[0].dispatchEvent(new Event('input')); buildTodayWorkout();
+      check(rin()[0].value==='7'&&data.warmupPlan[0].reps===7,'warm-up reps not kept');
+      removeWarmup(i,1); check(countExerciseWarmups(data)[0]===n0-1&&rin().length===n0-1,'warm-up not removed');
+      buildTodayWorkout(); check(countExerciseWarmups(data)[0]===n0-1,'removed warm-up came back');
+      data.sets.forEach(x=>{ if(isStraightWorkSet(x)){ x.done=true; x.reps=x.reps||'5'; } }); doSaveWorkout(3,'');
+      const saved=S.history[0].exercises.find(e=>e.name==='Barbell Back Squat');
+      check(saved.warmups.length===n0-1&&saved.warmups[0].reps===7,'history warm-ups wrong: '+JSON.stringify(saved.warmups));
+    });
+    test('the first logged set or cardio of today\'s workout starts the workout clock', () => {
+      const k=liveReset('push'); vDate=new Date(); vDate.setHours(12,0,0,0); const t=dKey(vDate); S.dayConfig={}; S.dayConfig[t]={type:'gym',split:'push'};
+      buildTodayWorkout(); check(!_wTimerActive,'clock started before anything was logged');
+      const g=GS(t), btn=document.querySelector('#exCard_0 .sdone:not(.wu-check)')||document.createElement('button');
+      g.exercises[0].sets[0].reps=g.exercises[0].sets[0].reps||'8'; toggleSet(0,0,btn);
+      check(_wTimerActive&&!_wTimerPaused&&g.wTimer&&g.wTimer.running,'set did not start the clock');
+      discardWorkout(); buildTodayWorkout(); check(!_wTimerActive,'fixture: clock still running');
+      const cb=Object.keys(GS(t).cardioBlocks||{})[0]; check(cb,'fixture: no cardio block');
+      const [type,idx]=cb.split('-'); startCardioTimer(type,Number(idx),5);
+      check(_wTimerActive,'cardio did not start the clock');
+      discardWorkout();
+      // another day never starts it
+      vDate=liveDay(); const k2=dKey(vDate); S.dayConfig[k2]={type:'gym',split:'push'}; buildTodayWorkout(); const g2=GS(k2); g2.exercises[0].sets[0].reps='8';
+      toggleSet(0,0,document.createElement('button')); check(!_wTimerActive,'clock started on a future day');
+    });
+    test('cardio counts toward the completion percentage', () => {
+      const k=liveReset('push'); buildTodayWorkout(); const g=GS(k);
+      g.exList.forEach((e,i)=>(g.exercises[i].sets||[]).forEach(s=>{ s.done=true; s.reps=s.reps||'8'; }));
+      Object.values(g.exercises).forEach(d=>(d.warmupPlan||[]).forEach(w=>w.done=true));
+      updateStats(); const pct=parseInt(el('cmpPct').textContent);
+      check(Object.keys(g._cardioBySlot||{}).length>0,'fixture: no cardio');
+      check(pct<100,'lifting alone reached 100% with cardio left: '+pct);
+      Object.keys(g._cardioBySlot).forEach(key=>{ g.cardioBlocks[key]=Object.assign(g.cardioBlocks[key]||{},{done:true}); });
+      updateStats(); check(el('cmpPct').textContent==='100%','cardio done but not 100%: '+el('cmpPct').textContent);
+    });
+    test('reps past the target add more load, capped at 10%', () => {
+      reset(); S.weekFocus='general'; const name='Bench Press (Barbell)';
+      const rows=n=>Array.from({length:4},()=>({...set(150,n),targetReps:8}));
+      S.history=[history('2026-09-29',rows(8))]; Object.assign(S.history[0].exercises[0],{targetReps:8,plannedWorkSets:4});
+      check(getProgression(name,8,4,1).weight===155,'normal step changed: '+getProgression(name,8,4,1).weight);
+      S.history=[history('2026-09-29',rows(10))]; Object.assign(S.history[0].exercises[0],{targetReps:8,plannedWorkSets:4});
+      check(getProgression(name,8,4,1).weight===160,'2 extra reps: '+getProgression(name,8,4,1).weight);
+      S.history=[history('2026-09-29',rows(20))]; Object.assign(S.history[0].exercises[0],{targetReps:8,plannedWorkSets:4});
+      check(getProgression(name,8,4,1).weight<=165,'over the 10% cap: '+getProgression(name,8,4,1).weight);
+    });
+    test('meeting every target still progresses after a focus switch', () => {
+      reset(); const name='Bench Press (Barbell)';
+      const rows=Array.from({length:4},()=>({...set(150,10),targetReps:8}));
+      S.history=[{...history('2026-09-29',rows),trainingFocus:'general'}]; Object.assign(S.history[0].exercises[0],{targetReps:8,plannedWorkSets:4});
+      for(const f of ['muscle','power','tone']){ S.weekFocus=f; const r=getProgression(name,f==='power'?4:f==='tone'?12:8,4,1);
+        const e1=est1RM(150,10), tr=f==='power'?4:f==='tone'?12:8, eq=snapToLoadable(name,e1/(1+(tr+FOCUS_RIR[f])/30),'down');
+        check(r.badge==='prog'&&r.weight>eq,f+': no progression after the switch '+JSON.stringify(r)); }
+      rows[3].reps='6'; S.weekFocus='muscle'; check(getProgression(name,8,4,1).badge!=='prog','missed target still progressed');
+    });
+    test('double progression: reps climb through the range, load only at the top', () => {
+      reset(); S.weekFocus='general'; const name='Bench Press (Barbell)';
+      const put=(reps,aim)=>{ const rows=reps.map(n=>({...set(150,n),targetReps:aim,repTop:12}));
+        S.history=[{...history('2026-09-29',rows),trainingFocus:'general'}]; Object.assign(S.history[0].exercises[0],{targetReps:aim,plannedWorkSets:rows.length}); };
+      put([10,10,10,10],8); let r=getProgression(name,10,4,1);
+      check(r.weight===150&&r.reps===11&&r.range&&r.range.join()==='8,12','10s on an 8–12 range: '+JSON.stringify(r));
+      put([12,11,10,10],10); r=getProgression(name,10,4,1);
+      check(r.weight===150&&r.reps===11,'weakest set sets the aim: '+JSON.stringify(r));
+      put([12,12,12,12],12); r=getProgression(name,10,4,1);
+      check(r.weight===155&&r.reps===8&&r.badge==='prog','top of the range on every set: '+JSON.stringify(r));
+      put([14,14,14,14],12); r=getProgression(name,10,4,1);
+      check(r.weight>155&&r.weight<=165,'reps past the top add more load: '+JSON.stringify(r));
+      put([7,7,6,6],8); r=getProgression(name,10,4,1);
+      check(r.weight===150&&r.reps===8,'below the floor aims at the floor: '+JSON.stringify(r));
+      // Saved before ranges: the old single target still earns the increase.
+      const old=[10,10,10,10].map(n=>({...set(150,n),targetReps:8})); S.history=[{...history('2026-09-29',old),trainingFocus:'general'}];
+      Object.assign(S.history[0].exercises[0],{targetReps:8,plannedWorkSets:4}); check(getProgression(name,10,4,1).weight===160,'old contract lost');
+      // The card shows the range and the aim; open sets carry the top.
+      const k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); const g=GS(k), i=g.exList.findIndex(e=>e.n===name);
+      if(i>=0){ const card=document.querySelector('#exCard_'+i).textContent;
+        check(/× 8–12 reps/.test(card)&&/Aim: \d+\+ reps/.test(card),'card missing range/aim: '+card.slice(0,200));
+        check(g.exercises[i].sets.filter(isStraightWorkSet).every(x=>x.repTop===12),'open sets lack repTop'); }
+    });
+    test('Codex F1/F8: focus-switch loads use a repeatable estimate and ignore a short session', () => {
+      reset(); const name='Bench Press (Barbell)';
+      const mk=(reps,date)=>({...history(date,reps.map(n=>({...set(150,n),targetReps:12,repTop:12}))),trainingFocus:'general'});
+      const put=(...hs)=>{ S.history=hs; hs.forEach(h=>Object.assign(h.exercises[0],{targetReps:12,plannedWorkSets:h.exercises[0].sets.length})); };
+      S.weekFocus='power';
+      put(mk([12,12,12],'2026-09-29')); const even=getProgression(name,4,4,1,true).weight;
+      put(mk([25,12,12],'2026-09-29')); const outlier=getProgression(name,4,4,1,true).weight;
+      check(even>150&&outlier===even,'one high-rep set moved the switch load: '+outlier+' vs '+even);
+      S.weekFocus='endurance';
+      put(mk([12,12,12],'2026-09-22')); const qual=getProgression(name,15,3,1).weight;
+      put(mk([10,10],'2026-09-29'),mk([12,12,12],'2026-09-22')); const both=getProgression(name,15,3,1).weight;
+      check(both===qual,'a two-set session replaced the qualifying one: '+both+' vs '+qual);
+      put(mk([10,10],'2026-09-29')); check(getProgression(name,15,3,1).weight>0,'short session alone gives no load');
+    });
+    test('Codex F6/F7/F9/F10: ranges on swaps, mixed sessions, floor aims, shared next step', () => {
+      reset(); S.weekFocus='general'; const name='Bench Press (Barbell)';
+      const one=(rows)=>{ S.history=[{...history('2026-09-29',rows),trainingFocus:'general'}]; Object.assign(S.history[0].exercises[0],{targetReps:8,plannedWorkSets:rows.length}); };
+      one([{...set(150,12),targetReps:8,repTop:12},{...set(150,8),targetReps:8},{...set(150,8),targetReps:8}]);
+      check(getProgression(name,10,3,1).weight===150,'mixed session earned an increase below 12');
+      one([6,6,6].map(n=>({...set(150,n),targetReps:8,repTop:12,repsEdited:true})));
+      check(getProgression(name,10,3,1).reps===8,'aim below the range floor: '+getProgression(name,10,3,1).reps);
+      const sum=summarizeWorkSets([17,17,17].map(n=>({...set(100,n),targetReps:10,repTop:12})),'general','Leg Extension Machine',3,10);
+      check(earnedNextWeight('Leg Extension Machine',sum,'general')>nextProgressionWeight('Leg Extension Machine',100,'general',false),'surplus missing from the shared next step');
+      // A plain swap onto a loaded lift carries the range, and a capped machine says so.
+      const k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); const g=GS(k), pd='Pec Deck / Fly Machine';
+      const j=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      check(j>=0&&!g.exList.some(e=>e.n===pd),'fixture'); doSwap(j,pd,'Chest');
+      check(g.exList[j].n===pd&&g.exercises[j].sets.filter(isStraightWorkSet).every(x=>x.repTop===12),'swapped sets lack the range top');
+      const w=Number(g.exercises[j].sets[0].weight), gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[pd]:{min:Math.min(5,w),step:5,max:w}}); buildTodayWorkout();
+      check(/heaviest setting/.test(document.querySelector('#exCard_'+j).textContent),'capped machine still promises more weight');
+      gym.loading=keep;
+    });
+    test('Codex F2–F5/F11: pairs through templates, swaps, drags, undo and cardio; edits stay put', () => {
+      let k=liveReset('pull'); S.weekFocus='general';
+      S.workoutTemplates=[{id:'tp',name:'Pair T',roles:1,supersets:{1:2,2:1},exercises:[
+        {n:'Rear Delt / Pec Fly Machine',t:'',sets:3,reps:12,rest:60,p:2,setData:[{weight:'90',reps:'12'},{weight:'90',reps:'12'},{weight:'90',reps:'12'}]},
+        {n:'Lat Pull-Down Machine',t:'',sets:3,reps:10,rest:75,p:1},{n:'Leg Extension Machine',t:'',sets:3,reps:12,rest:60,p:2}]}];
+      applyWorkoutTemplate('tp'); let g=GS(k), nm=names(g);
+      check(!nm.includes('Rear Delt / Pec Fly Machine')&&nm.includes('Pec Deck / Fly Machine')&&nm.includes('Pec Fly / Rear Delt (Rear)'),'template not expanded: '+nm);
+      const lat=nm.indexOf('Lat Pull-Down Machine'), ext=nm.indexOf('Leg Extension Machine');
+      check(g.supersets[lat]===ext&&g.supersets[ext]===lat&&Object.keys(g.supersets).length===2,'template links moved: '+JSON.stringify(g.supersets)+' '+nm);
+      check(Object.values(g.exNotes||{}).some(t=>/90×12/.test(t)),'combined card\'s load lost');
+      const adjacent=(g)=>SAME_MACHINE_PAIRS.every(p=>{ const a=names(g).indexOf(p.modes[0]), b=names(g).indexOf(p.modes[1]);
+        if(a<0||b<0) return true; return Math.abs(g.exOrder.indexOf(a)-g.exOrder.indexOf(b))===1; });
+      // Swap to the combined listing → its two movements; drag apart → rejoined; undo → partner gone.
+      k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k); const n0=g.exList.length;
+      const j=g.exList.findIndex(e=>!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      doSwap(j,'Rear Delt / Pec Fly Machine','Shoulders'); nm=names(g);
+      check(!nm.includes('Rear Delt / Pec Fly Machine')&&machinePairOf(nm[j])&&g.exList.length===n0+1&&adjacent(g),'combined swap: '+nm);
+      const partner=n0, pos=g.exOrder.indexOf(partner); _dragSrcRenderPos=pos; onExDrop({preventDefault(){},currentTarget:null},pos>1?0:g.exOrder.length-1);
+      check(adjacent(g),'drag separated the pair: '+g.exOrder);
+      g.exOrder=g.exOrder.filter(x=>x!==partner); g.exOrder.splice(g.exOrder.indexOf(j)>0?0:g.exOrder.length,0,partner); buildTodayWorkout();
+      check(adjacent(g),'render did not rejoin a separated pair: '+g.exOrder);
+      undoSwap(j); nm=names(g);
+      check(g.exList.length===n0&&!nm.some(n=>machinePairOf(n)),'undo left pair cards: '+nm);
+      // Mid-workout cardio never lands between the two movements.
+      for(const split of ['arms','upper','pull','lower']) for(const f of ['tone','endurance','general']) for(const it of ['standard','full']){
+        k=liveReset(split); S.weekFocus=f; buildTodayWorkout(); GS(k).intensity=it; buildTodayWorkout(); g=GS(k);
+        const seq=Array.from(document.querySelectorAll('#wContent .exrow, #wContent .cardio-block')).map(e=>e.classList.contains('cardio-block')?'C':(g.exList[Number((e.id.match(/exCard_(\d+)/)||[])[1])]||{}).n);
+        SAME_MACHINE_PAIRS.forEach(p=>{ const a=seq.indexOf(p.modes[0]), b=seq.indexOf(p.modes[1]);
+          if(a>=0&&b>=0) check(Math.abs(a-b)===1,split+'/'+f+'/'+it+': cardio between a pair: '+seq.join(' > ')); });
+      }
+      // Swapping an edited superset half leaves its partner's count alone.
+      k=liveReset('lower'); S.weekFocus='general'; S.prefs.autoSuperset=true; buildTodayWorkout(); g=GS(k);
+      const ka=Object.keys(g.supersets||{}).map(Number).find(a=>!isMainStrengthMovement(g.exList[a].n));
+      check(ka!=null,'fixture: no accessory superset on lower'); if(ka!=null){ const kb=g.supersets[ka], cnt=i=>g.exercises[i].sets.filter(isStraightWorkSet).length, before=cnt(kb);
+        for(let s=0;s<4;s++) addExtraSet(ka,'wk');
+        const dest=['Cable Tricep Push-Down','Dumbbell Bicep Curls','Seated Leg Curl Machine','Leg Extension Machine'].find(n=>!names(g).includes(n)&&isExerciseAvailable(n,getActiveGym().equipment));
+        doSwap(ka,dest,''); buildTodayWorkout();
+        check(cnt(kb)===before,'swapping an edited half padded its partner: '+cnt(kb)+' vs '+before); }
+      S.prefs.autoSuperset=false;
+      // A block's own minutes count when the plan has none.
+      k=liveReset('push'); buildTodayWorkout(); g=GS(k); const fin=Object.keys(g._cardioBySlot||{}).find(x=>/^finisher/.test(x));
+      check(fin,'fixture: no finisher'); if(fin){ g._cardioPlan={}; g.cardioBlocks[fin]=Object.assign(g.cardioBlocks[fin]||{},{defaultDur:20}); const t20=workoutCompletionCounts(k).total;
+        g.cardioBlocks[fin].defaultDur=5; check(t20-workoutCompletionCounts(k).total===3,'block minutes ignored'); }
+    });
+    test('Codex round 2: undo, combined swaps, short sessions, caps, summary, swap edits, drag', () => {
+      const cnt=(g,i)=>g.exercises[i].sets.filter(isStraightWorkSet).length;
+      // R2-1: undo with logged work elsewhere takes back the partner the swap added.
+      let k=liveReset('push'); S.weekFocus='general';
+      S.workoutTemplates=[{id:'t3',name:'Three',roles:1,exercises:[{n:'Bench Press (Barbell)',t:'',sets:3,reps:10,rest:90,p:1},
+        {n:'Lat Pull-Down Machine',t:'',sets:3,reps:10,rest:75,p:1},{n:'Leg Extension Machine',t:'',sets:3,reps:12,rest:60,p:2}]}];
+      applyWorkoutTemplate('t3'); let g=GS(k); Object.assign(g.exercises[0].sets[0],{weight:'135',reps:'10',done:true}); buildTodayWorkout();
+      const orig=names(g).join('|'); doSwap(1,'Rear Delt / Pec Fly Machine','');
+      check(names(g).length===4&&g.exList[3].pairFor===1,'partner ownership lost: '+names(g)+' '+JSON.stringify(g.exList[3]));
+      undoSwap(1); buildTodayWorkout(); check(names(g).join('|')===orig,'undo left fly cards: '+names(g));
+      doSwap(1,'Rear Delt / Pec Fly Machine',''); Object.assign(g.exercises[3].sets[0],{weight:'60',reps:'12',done:true}); undoSwap(1); buildTodayWorkout();
+      check(names(g).includes('Pec Fly / Rear Delt (Rear)'),'worked partner was removed');
+      // R2-2: combined swap into a workout that has both movements is refused; a link on the slot is cleared.
+      k=liveReset('pull'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k); const before=names(g).join('|');
+      const li=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      doSwap(li,'Rear Delt / Pec Fly Machine',''); check(names(g).join('|')===before,'combined swap duplicated the pair: '+names(g));
+      k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k);
+      const [x,y]=g.exList.map((e,i)=>i).filter(i=>!isMainStrengthMovement(g.exList[i].n)&&getExType(g.exList[i].n)!=='bodyweight');
+      g.supersets={[x]:y,[y]:x}; doSwap(x,'Pec Deck / Fly Machine','Chest');
+      check(g.supersets[x]==null&&g.supersets[y]==null,'link survived on a pair slot: '+JSON.stringify(g.supersets));
+      // R2-3: a stronger short workout can't lower the qualifying prescription.
+      reset(); const bn='Bench Press (Barbell)';
+      const mk=(reps,date)=>{ const h={...history(date,reps.map(n=>({...set(150,n),targetReps:12,repTop:12}))),trainingFocus:'general'}; Object.assign(h.exercises[0],{targetReps:12,plannedWorkSets:reps.length}); return h; };
+      S.weekFocus='endurance'; S.history=[mk([12,12,12],'2026-09-22')]; const q=getProgression(bn,15,3,1).weight;
+      S.history=[mk([13,13],'2026-09-29'),mk([12,12,12],'2026-09-22')]; check(getProgression(bn,15,3,1).weight===q,'short session lowered the load: '+getProgression(bn,15,3,1).weight+' vs '+q);
+      S.weekFocus='general'; S.history=[mk([13,13],'2026-09-29'),mk([12,12,12],'2026-09-22')]; check(getProgression(bn,10,3,1).weight===155,'qualifying step lost in the same focus');
+      // R2-4 / R2-8: coarse stack steps.
+      const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const s50=summarizeWorkSets([23,23,23].map(n=>({...set(50,n),targetReps:12,repTop:12})),'general',le,3,12);
+      check(earnedNextWeight(le,s50,'general')<=55,'surplus beat the 10% cap: '+earnedNextWeight(le,s50,'general'));
+      check(hasHeavierSetting(le,100)&&!hasHeavierSetting(le,180),'heavier-setting check wrong');
+      gym.loading=keep;
+      // R2-5: the save summary counts cardio.
+      k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k);
+      g.exList.forEach((e,i)=>g.exercises[i].sets.forEach(s=>{ s.done=true; s.reps=s.reps||'8'; s.weight=s.weight||'50'; }));
+      Object.values(g.exercises).forEach(d=>(d.warmupPlan||[]).forEach(w=>w.done=true));
+      check(Object.keys(g._cardioBySlot||{}).length>0,'fixture: no cardio'); doSaveWorkout(3,'');
+      check(window._lastSummary&&window._lastSummary.compPct<100,'summary 100% with cardio left: '+(window._lastSummary||{}).compPct);
+      // R2-6: a swap keeps a reduced count on the replacement; the partner is untouched.
+      k=liveReset('lower'); S.weekFocus='general'; S.prefs.autoSuperset=true; buildTodayWorkout(); g=GS(k);
+      const ka=Object.keys(g.supersets||{}).map(Number).find(a=>!isMainStrengthMovement(g.exList[a].n)); check(ka!=null,'fixture: no superset');
+      const kb=g.supersets[ka], nb=cnt(g,kb);
+      for(let r=0;r<2;r++){ const last=g.exercises[ka].sets.map((s,i)=>i).filter(i=>isStraightWorkSet(g.exercises[ka].sets[i])).pop(); removeExtraSet(ka,last); }
+      check(cnt(g,ka)===1,'fixture: removal');
+      const dest=['Cable Tricep Push-Down','Dumbbell Bicep Curls','Seated Leg Curl Machine','Leg Extension Machine','Low Foot Placement Press'].find(n=>!names(g).includes(n)&&isExerciseAvailable(n,getActiveGym().equipment));
+      doSwap(ka,dest,''); buildTodayWorkout(); check(cnt(g,ka)===1&&cnt(g,kb)===nb,'counts after swap: '+cnt(g,ka)+'/'+cnt(g,kb));
+      S.prefs.autoSuperset=false;
+      // R2-7: a swap's aim follows the replacement's range.
+      k=liveReset('push'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k);
+      const ri=g.exList.findIndex(e=>!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight'&&!machinePairOf(e.n));
+      g.exercises[ri].sets[0].reps='5'; g.exercises[ri].sets[0].repsEdited=true;
+      const d2=['Smith Machine Overhead Press','Seated Dumbbell Shoulder Press','Cable Tricep Push-Down'].find(n=>!names(g).includes(n)&&isExerciseAvailable(n,getActiveGym().equipment));
+      doSwap(ri,d2,''); const first=g.exercises[ri].sets.find(isStraightWorkSet);
+      check(Number(first.targetReps)>=6&&Number(first.reps)>=6,'swap kept a below-range aim: '+JSON.stringify(first));
+      // R2-9: a saved snapshot's drag moves only the dragged card.
+      k=liveReset('pull'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k);
+      g.exList.forEach((e,i)=>g.exercises[i].sets.forEach(s=>{ s.done=true; s.reps=s.reps||'8'; s.weight=s.weight||'50'; }));
+      doSaveWorkout(3,''); check(!isLiveSession(k),'fixture: still live');
+      const second=names(g).indexOf('Pec Deck / Fly Machine'), ord=g.exOrder.slice(), from=ord.indexOf(second);
+      _dragSrcRenderPos=from; onExDrop({preventDefault(){},currentTarget:null},0);
+      const want=ord.slice(); [want[0],want[from]]=[want[from],want[0]];
+      check(g.exOrder.join()===want.join(),'saved drag moved an extra card: '+g.exOrder+' vs '+want);
+    });
+    test('a same-machine pair is swapped, undone and skipped together', () => {
+      let k=liveReset('pull'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)';
+      const a=names(g).indexOf(pd), b=names(g).indexOf(rd); check(a>=0&&b>=0,'fixture: pull lacks the pair');
+      const n0=names(g).join('|'), dest=pairPartnerReplacement(pd,names(g)); check(dest,'fixture: no chest alternative');
+      doSwap(a,dest.n,dest.t);
+      check(!names(g).includes(pd)&&!names(g).includes(rd)&&names(g).length===n0.split('|').length,'pair not swapped together: '+names(g));
+      check(g.exList[b].replaces===rd&&isPairSubstitute(rd,g.exList[b].n),'partner replacement is not a rear-delt movement: '+g.exList[b].n);
+      undoSwap(a); check(names(g).join('|')===n0,'undo did not restore both: '+names(g));
+      toggleSkipExercise(b); check(g.exercises[a].skipped&&g.exercises[b].skipped,'skip did not cover both');
+      toggleSkipExercise(a); check(!g.exercises[a].skipped&&!g.exercises[b].skipped,'restore did not cover both');
+      Object.assign(g.exercises[b].sets[0],{weight:'60',reps:'12',done:true}); doSwap(a,dest.n,dest.t);
+      check(names(g).join('|')===n0,'swapped a movement whose partner is logged');
+    });
+    test('Codex round 3: pair-swap state, linked undo, overlap, skipped partners, same movement, captions', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      // R3-5: the automatic replacement trains the partner's own movement.
+      let [k,g]=live('pull'); let a=names(g).indexOf(pd), b=names(g).indexOf(rd);
+      doSwap(a,'Dumbbell Lateral Raises','Shoulders');
+      check(names(g)[a]==='Dumbbell Lateral Raises'&&isPairSubstitute(rd,g.exList[b].n),'rear delt replaced by '+g.exList[b].n);
+      for(const m of Object.keys(PAIR_MOVEMENT_MATCH)){ const r=pairPartnerReplacement(m,[]); check(!r||isPairSubstitute(m,r.n),m+' replaced by '+(r&&r.n)); }
+      // R3-2: a logged replacement blocks the linked undo on both sides.
+      Object.assign(g.exercises[b].sets[0],{weight:'40',reps:'12',done:true}); const mid=names(g).join('|');
+      undoSwap(a); check(names(g).join('|')===mid&&g.swapLinked[a]===b,'linked undo split the pair: '+names(g));
+      // R3-1: a re-plan clears pair-swap state; later swaps undo on their own.
+      [k,g]=live('pull'); a=names(g).indexOf(pd); doSwap(a,'Dumbbell Lateral Raises','Shoulders');
+      S.dayConfig[k].split='lower'; buildTodayWorkout(); g=GS(k);
+      check(!Object.keys(g.swapLinked||{}).length&&!Object.keys(g.swapPairAdded||{}).length,'re-plan kept pair-swap state');
+      const plain=g.exList.map((e,i)=>i).filter(i=>!machinePairOf(g.exList[i].n)&&!isMainStrengthMovement(g.exList[i].n)&&getExType(g.exList[i].n)!=='bodyweight').slice(0,2);
+      check(plain.length===2,'fixture: two plain lower exercises'); if(plain.length===2){ const pool=allLibraryExercises().filter(e=>e.cat!=='cardio'&&!machinePairOf(e.n)&&!names(g).includes(e.n)&&isExerciseAvailable(e.n,getActiveGym().equipment)&&getExType(e.n)!=='bodyweight');
+        doSwap(plain[0],pool[0].n,pool[0].t); doSwap(plain[1],pool[1].n,pool[1].t); undoSwap(plain[0]);
+        check(names(g)[plain[1]]===pool[1].n,'undo reset an unrelated swap'); }
+      // R3-3: a second pair change on a slot inside a pending pair swap is refused.
+      [k,g]=live('pull'); a=names(g).indexOf(pd);
+      check(isExerciseAvailable('Seated Hip Adduction Machine',getActiveGym().equipment),'fixture: adduction unavailable'); {
+        doSwap(a,'Seated Hip Adduction Machine','Adductors'); const ab=names(g).indexOf('Seated Hip Abduction Machine'), snap=names(g).join('|');
+        check(ab>=0,'fixture: abduction not appended'); doSwap(ab,'Cable Tricep Push-Down','Triceps');
+        check(names(g).join('|')===snap,'overlapping pair swap went through: '+names(g)); }
+      // R3-4: logged work on a skipped partner still blocks the swap.
+      [k,g]=live('pull'); a=names(g).indexOf(pd); b=names(g).indexOf(rd);
+      Object.assign(g.exercises[b].sets[0],{weight:'40',reps:'12',done:true}); g.exercises[b].skipped=true; buildTodayWorkout();
+      const n4=names(g).join('|'); doSwap(a,'Dumbbell Lateral Raises','Shoulders'); check(names(g).join('|')===n4,'swapped beside a logged, skipped partner');
+      // R3-6: captions follow the real next setting and the progression rule.
+      const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:50,step:200,max:250}});
+      check(!/heaviest/.test(loadProgressCaption(le,50,'general',12)),'sparse settings called a cap');
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      check(/over a 10% jump/.test(loadProgressCaption(le,50,'general',12)),'50 on a 10-lb stack: '+loadProgressCaption(le,50,'general',12));
+      check(/^\d+ on all sets/.test(loadProgressCaption(le,100,'general',12)),'100 on a 10-lb stack: '+loadProgressCaption(le,100,'general',12));
+      check(/heaviest/.test(loadProgressCaption(le,180,'general',12)),'true cap not called the heaviest');
+      gym.loading=keep;
+    });
+    test('Codex round 4: reserved swap originals, appended partners, movement names, earned-load caption', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const dup=g=>names(g).filter((n,i,a)=>a.indexOf(n)!==i);
+      // R4-1: a pending swap's originals can't be re-added, swapped in, or duplicated by undo.
+      let [k,g]=live('pull'); let a=names(g).indexOf(pd);
+      doSwap(a,'Dumbbell Lateral Raises','Shoulders'); const sw=names(g).join('|');
+      addExerciseToToday(pd); check(names(g).join('|')===sw,'library re-added a reserved original: '+names(g));
+      addExerciseToToday(rd); check(names(g).join('|')===sw,'library re-added the reserved partner: '+names(g));
+      const other=g.exList.findIndex((e,i)=>i!==a&&g.swapLinked[a]!==i&&!machinePairOf(e.n)&&!isMainStrengthMovement(e.n));
+      check(other>=0,'fixture: no plain slot'); doSwap(other,pd,'Chest'); check(names(g).join('|')===sw,'a reserved original was swapped in elsewhere: '+names(g));
+      undoSwap(a); check(!dup(g).length&&names(g).includes(pd)&&names(g).includes(rd),'undo duplicated: '+names(g));
+      // …and if a card holding an original exists anyway (older data), undo refuses rather than duplicate.
+      [k,g]=live('pull'); a=names(g).indexOf(pd); doSwap(a,'Dumbbell Lateral Raises','Shoulders');
+      g.exList.push({n:pd,t:'Chest',sets:3,reps:12,rest:60,p:2,added:true}); g.exercises[g.exList.length-1]={sets:[]}; g.exOrder.push(g.exList.length-1);
+      const pre=names(g).join('|'); undoSwap(a); check(names(g).join('|')===pre,'undo duplicated an existing card: '+names(g));
+      // R4-2: a logged partner the swap appended keeps the swap; no extra card appears.
+      [k,g]=live('push'); const li=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      doSwap(li,'Seated Hip Adduction Machine','Adductors'); const ab=names(g).indexOf('Seated Hip Abduction Machine');
+      check(ab>=0&&g.exList[ab].pairFor===li,'fixture: abduction not appended'); if(ab>=0){
+        Object.assign(g.exercises[ab].sets[0],{weight:'90',reps:'12',done:true}); const n2=names(g).join('|');
+        undoSwap(li); buildTodayWorkout(); check(names(g).join('|')===n2&&!dup(g).length,'undo beside a logged appended partner: '+names(g)); }
+      // R4-3: compounds that merely list the pair's muscles are never substitutes.
+      for(const [m,n] of [[rd,'Barbell Seal Row'],[rd,'Barbell Push Press'],[rd,'Bent-Over Barbell Row'],['Seated Hip Adduction Machine','Dumbbell Sumo Squat'],['Seated Hip Adduction Machine','Barbell Box Squat'],['Seated Hip Abduction Machine','Barbell Box Squat'],[pd,'Reverse Pec Deck']])
+        check(!isPairSubstitute(m,n),n+' accepted for '+m);
+      for(const [m,n] of [[rd,'Face Pull'],[pd,'Cable Crossover'],['Seated Hip Abduction Machine','Banded Lateral Walk']]) check(isPairSubstitute(m,n),n+' refused for '+m);
+      for(const m of Object.keys(PAIR_MOVEMENT_MATCH)){ const r=pairPartnerReplacement(m,[]); check(!r||isPairSubstitute(m,r.n),m+' replaced by '+(r&&r.n)); }
+      // R4-4: the caption names the rep count that really earns load.
+      const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const cap=loadProgressCaption(le,100,'general',12), r=Number((cap.match(/^(\d+) on all sets/)||[])[1]);
+      const earn=n=>earnedNextWeight(le,summarizeWorkSets([n,n,n].map(x=>({...set(100,x),targetReps:12,repTop:12})),'general',le,3,12),'general');
+      check(r>12&&earn(r)>100&&earn(r-1)<=100,'caption '+cap+' vs earned '+earn(r)+'/'+earn(r-1));
+      gym.loading=Object.assign({},keep,{[le]:{min:5,step:5,max:300}});
+      check(/^12 on all sets → add weight$/.test(loadProgressCaption(le,100,'general',12))&&earn(12)>100,'fine stack: '+loadProgressCaption(le,100,'general',12));
+      gym.loading=keep;
+    });
+    test('Codex round 5: reserved partner picks, combined listings, chest-fly names, short-set caption', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const avail=n=>isExerciseAvailable(n,getActiveGym().equipment);
+      // R5-1: the automatic partner never takes a name an earlier reset will restore.
+      let [k,g]=live('pull'); const crf='Cable Reverse Fly (Bilateral)';
+      check(avail(crf)&&isPairSubstitute(rd,crf),'fixture: '+crf+' unavailable');
+      addExerciseToToday(crf); const ci=names(g).indexOf(crf); check(ci>=0,'fixture: library add failed');
+      doSwap(ci,'Dumbbell Front Raise','Shoulders'); check(names(g)[ci]==='Dumbbell Front Raise','fixture: front-raise swap');
+      doSwap(names(g).indexOf(pd),'Dumbbell Lateral Raises','Shoulders');
+      check(!names(g).includes(crf),'partner pick took a reserved original: '+names(g));
+      undoSwap(ci); check(names(g)[ci]===crf&&!names(g).filter((n,i,a)=>a.indexOf(n)!==i).length,'earlier reset blocked: '+names(g));
+      // R5-2: a combined listing is refused while either mode is reserved; undo sees an old combined card.
+      [k,g]=live('pull'); doSwap(names(g).indexOf(pd),'Dumbbell Lateral Raises','Shoulders'); const s2=names(g).join('|');
+      check(_reservedFor(g,k,combo)===pd||_reservedFor(g,k,combo)===rd,'combined listing not reserved');
+      addExerciseToToday(combo); check(names(g).join('|')===s2,'combined listing added: '+names(g));
+      [k,g]=live('pull'); const a2=names(g).indexOf(pd); doSwap(a2,'Dumbbell Lateral Raises','Shoulders');
+      g.exList.push({n:combo,t:'',sets:3,reps:12,rest:60,p:2,added:true}); g.exercises[g.exList.length-1]={sets:[]}; g.exOrder.push(g.exList.length-1);
+      const s3=names(g).join('|'); undoSwap(a2); check(names(g).join('|')===s3,'undo restored modes beside a combined card: '+names(g));
+      // R5-3 / R5-4: chest-fly names.
+      for(const n of ['TRX W-Fly','TRX T-Fly','TRX Y-Fly','Reverse Pec Deck','Incline Dumbbell Press','Seated Cable Row']) check(!isPairSubstitute(pd,n),n+' accepted as a chest fly');
+      for(const n of ['Cable Pec Fly (Bench Press Angle)','Dumbbell Chest Fly','Cable Incline Fly','Single-Arm Cable Crossover']) check(isPairSubstitute(pd,n),n+' refused as a chest fly');
+      // R5-5: fewer than three work sets never promise load.
+      const le='Leg Extension Machine';
+      check(/3\+ work sets/.test(loadProgressCaption(le,100,'general',12,2))&&!/add weight/.test(loadProgressCaption(le,100,'general',12,2)),'2-set caption: '+loadProgressCaption(le,100,'general',12,2));
+      check(/add weight/.test(loadProgressCaption(le,100,'general',12,3)),'3-set caption: '+loadProgressCaption(le,100,'general',12,3));
+      [k,g]=live('lower'); const li=names(g).indexOf(le); check(li>=0,'fixture: lower lacks '+le); if(li>=0){
+        const wk=()=>g.exercises[li].sets.map((s,i)=>i).filter(i=>isStraightWorkSet(g.exercises[li].sets[i]));
+        while(wk().length>2) removeExtraSet(li,wk().pop()); buildTodayWorkout();
+        const aim=(document.querySelector('#exCard_'+li+' .sugg-aim')||{}).textContent||'';
+        check(/3\+ work sets/.test(aim)&&!/add weight/.test(aim),'2-set card: '+aim); }
+    });
+    test('Codex round 6: combined listing add, manual supersets on pairs, coarse-stack aim', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const adjacent=g=>{ const a=names(g).indexOf(pd), b=names(g).indexOf(rd); return a>=0&&b>=0&&Math.abs(g.exOrder.indexOf(a)-g.exOrder.indexOf(b))===1; };
+      // R6-1: adding the combined listing to a started workout never adds a third card.
+      let [k,g]=live('pull'); Object.assign(g.exercises[0].sets[0],{weight:'100',reps:'10',done:true}); buildTodayWorkout();
+      const n1=names(g).join('|'); addExerciseToToday(combo); check(names(g).join('|')===n1,'combined add duplicated: '+names(g));
+      [k,g]=live('push'); Object.assign(g.exercises[0].sets[0],{weight:'100',reps:'10',done:true}); buildTodayWorkout();
+      check(!names(g).includes(pd),'fixture: push already has the pec deck');
+      addExerciseToToday(combo); buildTodayWorkout();
+      check(!names(g).includes(combo)&&names(g).includes(pd)&&names(g).includes(rd)&&adjacent(g),'combined add on push: '+names(g));
+      // R6-2: pair members are neither offered nor accepted as manual superset partners.
+      [k,g]=live('pull'); const a=names(g).indexOf(pd), cu=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n));
+      check(cu>=0,'fixture: no plain slot'); openLinkModal(cu);
+      check(!/Pec Deck|Rear Delt \(Rear\)/.test(el('supersetLinkBody').innerHTML),'pair offered as a superset partner');
+      closeModal('supersetLinkModal'); linkSuperset(cu,a); buildTodayWorkout();
+      check(g.supersets[cu]==null&&g.supersets[a]==null&&adjacent(g),'manual link split the pair: '+JSON.stringify(g.supersets)+' '+g.exOrder);
+      openLinkModal(a); check(/back to back/.test(el('supersetLinkBody').innerHTML),'pair card offered partners'); closeModal('supersetLinkModal');
+      // R6-3: on a coarse stack the aim climbs toward the reps that earn the next setting.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(reps,date)=>{ const x={...history(date,reps.map(n=>({...set(100,n),targetReps:12,repTop:12})),le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:12,plannedWorkSets:3}); return x; };
+      S.history=[h([12,12,12],'2026-09-29')]; let p=getProgression(le,10,3,1);
+      check(p.weight===100&&p.reps===13,'aim after 3×12: '+JSON.stringify(p));
+      S.history=[h([16,16,16],'2026-09-29')]; p=getProgression(le,10,3,1);
+      check(p.weight===100&&p.reps===17,'aim after 3×16: '+JSON.stringify(p));
+      S.history=[h([17,17,17],'2026-09-29')]; p=getProgression(le,10,3,1);
+      check(p.weight===110,'17 did not earn the next setting: '+JSON.stringify(p));
+      k=liveReset('lower'); S.weekFocus='general'; getActiveGym().loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      S.history=[h([12,12,12],'2026-09-29')]; buildTodayWorkout(); g=GS(k); const li=names(g).indexOf(le);
+      check(li>=0,'fixture: lower lacks '+le); if(li>=0){
+        const aim=(document.querySelector('#exCard_'+li+' .sugg-aim')||{}).textContent||'', wk=g.exercises[li].sets.filter(isStraightWorkSet);
+        check(/Aim: 13\+ reps/.test(aim)&&/17 on all sets/.test(aim),'card aim: '+aim);
+        check(wk.length>=3&&wk.every(s=>Number(s.reps)===13),'prefilled reps: '+wk.map(s=>s.reps)); }
+      getActiveGym().loading=keep;
+    });
+    test('Codex round 7: template links on pairs, combined Repeat Last, add beside a swap, above-range aims', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)';
+      const live=(split)=>{ const k=liveReset(split); S.weekFocus='general'; buildTodayWorkout(); return [k,GS(k)]; };
+      const adj=(g,a,b)=>{ const i=names(g).indexOf(a), j=names(g).indexOf(b); return i>=0&&j>=0&&Math.abs(g.exOrder.indexOf(i)-g.exOrder.indexOf(j))===1; };
+      // R7-1: a template link on a pair movement is dropped; unrelated links stay.
+      let k=liveReset('pull'); S.weekFocus='general';
+      S.workoutTemplates=[{id:'t7',name:'Old',exercises:[{n:'Dumbbell Bicep Curls',t:'',sets:3,reps:10,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'',sets:3,reps:10,rest:60,p:2},
+        {n:rd,t:'',sets:3,reps:12,rest:60,p:2},{n:pd,t:'',sets:3,reps:12,rest:60,p:2},{n:'Lat Pull-Down Machine',t:'',sets:3,reps:10,rest:75,p:1},{n:'Leg Extension Machine',t:'',sets:3,reps:12,rest:60,p:2}],
+        supersets:{0:3,3:0,4:5,5:4}}];
+      applyWorkoutTemplate('t7'); let g=GS(k);
+      check(g.supersets[0]==null&&g.supersets[3]==null&&g.supersets[4]===5&&g.supersets[5]===4,'template links: '+JSON.stringify(g.supersets));
+      const seq=Array.from(document.querySelectorAll('#wContent .exrow')).map(e=>(g.exList[Number((e.id.match(/exCard_(\d+)/)||[])[1])]||{}).n);
+      check(Math.abs(seq.indexOf(pd)-seq.indexOf(rd))===1,'template split the pair: '+seq.join(' > '));
+      // R7-2: an old combined entry reuses the hip pair and doesn't prefill either movement.
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      check(machinePairOf(hc)&&machinePairOf(hc).combined,'fixture: '+hc+' is not a combined listing');
+      k=liveReset('lower'); S.weekFocus='general';
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); g=GS(k);
+      check(names(g).includes(ad)&&names(g).includes(ab),'fixture: lower lacks the hip pair: '+names(g));
+      const before=names(g).join('|'), adW=JSON.stringify(g.exercises[names(g).indexOf(ad)].sets.map(s=>s.weight));
+      Object.assign(g.exercises[0].sets[0],{weight:'135',reps:'8',done:true}); buildTodayWorkout();
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(names(g).join('|')===before&&!names(g).includes(hc),'Repeat Last added a combined card: '+names(g));
+      check(JSON.stringify(g.exercises[names(g).indexOf(ad)].sets.map(s=>s.weight))===adW,'combined load prefilled a mode');
+      // R7-3: adding the combined listing next to an unrelated pending swap shows both modes.
+      [k,g]=live('push'); const lr=names(g).findIndex(n=>/Lateral Raise/i.test(n)&&!/Cable/.test(n));
+      check(lr>=0,'fixture: push lacks a lateral raise'); if(lr>=0){
+        doSwap(lr,'Cable Lateral Raise','Shoulders'); check(names(g)[lr]==='Cable Lateral Raise','fixture: swap');
+        addExerciseToToday('Rear Delt / Pec Fly Machine'); g=GS(k);
+        check(names(g).includes(pd)&&names(g).includes(rd)&&adj(g,pd,rd)&&names(g)[lr]==='Cable Lateral Raise','add beside a swap: '+names(g)); }
+      // R7-4: above-range aims come from the weakest set; hard or missed sessions hold.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(reps,aim,rpe)=>{ const x={...history('2026-09-29',reps.map((n,i)=>({...set(100,n),targetReps:aim,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})),le),trainingFocus:'general'};
+        Object.assign(x.exercises[0],{targetReps:aim,plannedWorkSets:3}); return x; };
+      const aim=(reps,a,rpe)=>{ S.history=[h(reps,a,rpe)]; const p=getProgression(le,10,3,1); return p.weight+'×'+p.reps; };
+      check(aim([13,12,15],12)==='100×13','13/12/15: '+aim([13,12,15],12));
+      check(aim([14,14,14],14,9.5)==='100×14','14s at RPE 9.5: '+aim([14,14,14],14,9.5));
+      check(aim([13,13,14],14)==='100×14','13/13/14 vs 14: '+aim([13,13,14],14));
+      check(aim([10,10,10],12)==='100×11','in-range: '+aim([10,10,10],12));
+      gym.loading=keep;
+    });
+    test('Codex round 8: legacy combined card on Repeat Last, hard session at the heaviest setting', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R8-1: a started workout holding the old combined card keeps it and gets no mode cards.
+      let k=liveReset('lower'); S.weekFocus='general';
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); let g=GS(k);
+      const lg=g.exList.findIndex(e=>e.n===ad||e.n===ab); check(lg>=0,'fixture: no hip mode');
+      // Recreate a pre-update snapshot: one combined card with logged work, no mode cards.
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(names(g).join('|')===before&&!names(g).includes(ad)&&!names(g).includes(ab),'Repeat Last added modes beside a legacy card: '+names(g));
+      check(g.exercises[ci].sets[0].done&&g.exercises[ci].sets[0].weight==='150','legacy log changed');
+      // R8-2: a hard session at the heaviest setting holds its reps.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(rpe)=>{ const x={...history('2026-09-29',[14,14,14].map((n,i)=>({...set(180,n),targetReps:14,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})),le),trainingFocus:'general'};
+        Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:3}); return x; };
+      // Hard: hold 14. Not hard: one rep more (round 11, R11-2).
+      for(const [rpe,want] of [[9.5,14],[0,15]]){ S.history=[h(rpe)]; const p=getProgression(le,10,3,1); check(p.weight===180&&p.reps===want,'at max, rpe '+rpe+': '+JSON.stringify(p)); }
+      gym.loading=keep;
+    });
+    test('Codex round 9: library beside a legacy combined card, early finish at the heaviest setting', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R9-1: a legacy combined card occupies its station for the library.
+      let k=liveReset('lower'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      addExerciseToToday(ad); addExerciseToToday(ab);
+      check(names(g).join('|')===before&&g.exercises[ci].sets[0].done,'library added a mode beside a legacy card: '+names(g));
+      // R9-2: an early finish above the range at the heaviest setting keeps the reps.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      for(const rpe of [9.5,0]){
+        const sets=[14,14,14].map((n,i)=>({...set(180,n),targetReps:14,repTop:12,...(rpe&&i===0?{rpe:rpe}:{})})).concat([{...set(180,14),done:false,targetReps:14,repTop:12}]);
+        const x={...history('2026-09-29',sets,le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:4});
+        S.history=[x]; const p=getProgression(le,10,4,1); check(p.weight===180&&p.reps===14,'early finish at max, rpe '+rpe+': '+JSON.stringify(p));
+      }
+      gym.loading=keep;
+    });
+    test('Codex round 10: swaps beside a legacy combined card, early finish below an over-10% step', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      // R10-1: a logged legacy combined card keeps its station from swaps on other cards.
+      let k=liveReset('upper'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      const other=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      check(other>=0,'fixture: no plain slot');
+      g.exList=g.exList.filter(e=>!machinePairOf(e.n)).concat([{n:combo,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1, oi=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      g.exercises[ci]={sets:[{type:'wk',weight:'90',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      openSwap(oi,g.exList[oi].n); const offered=(el('swapList')._list||[]).map(e=>e.n); closeModal('swapModal');
+      check(!offered.includes(pd)&&!offered.includes(rd),'swap offered a mode beside a legacy card');
+      doSwap(oi,pd,'Chest'); doSwap(oi,combo,'Chest');
+      check(names(g).join('|')===before&&g.exercises[ci].sets[0].done,'swap added a mode beside a legacy card: '+names(g));
+      // R10-2: an early finish holds above-range reps when the next setting is over the 10% cap.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const sets=[14,14,14].map(n=>({...set(50,n),targetReps:14,repTop:12})).concat([{...set(50,14),done:false,targetReps:14,repTop:12}]);
+      const x={...history('2026-09-29',sets,le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:4});
+      S.history=[x]; let p=getProgression(le,10,4,1); check(p.weight===50&&p.reps===14,'early finish at 50: '+JSON.stringify(p));
+      S.history=[{...x,exercises:[{...x.exercises[0],sets:sets.map((s,i)=>i===0?{...s,rpe:9.5}:s).slice(0,3)}]}]; p=getProgression(le,10,3,1);
+      check(p.weight===50&&p.reps===14,'hard full session at 50: '+JSON.stringify(p));
+      gym.loading=keep;
+    });
+    test('Codex round 11: combined original pending reset, reps climb when no weight step fits', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      // R11-1: a combined card waiting to be restored holds both modes; reset never makes three cards.
+      let k=liveReset('upper'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      g.exList=g.exList.filter(e=>!machinePairOf(e.n)).concat([{n:combo,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      Object.assign((g.exercises[0]={sets:[{type:'wk',weight:'100',reps:'8',done:true}]}).sets[0],{});
+      buildTodayWorkout();
+      const dest=['Dumbbell Chest Fly','Cable Chest Fly (High)','Incline Dumbbell Press','Push-Ups'].find(n=>!names(g).includes(n)&&isExerciseAvailable(n,getActiveGym().equipment));
+      doSwap(ci,dest,'Chest'); check(names(g)[ci]===dest,'fixture: combined card not swapped: '+names(g));
+      addExerciseToToday(pd); check(!names(g).includes(pd)&&!names(g).includes(rd),'mode added while the combined card is pending reset: '+names(g));
+      // Older data that already holds a mode: reset refuses rather than restore beside it.
+      g.exList.push({n:pd,t:'Chest',sets:3,reps:12,rest:60,p:2,added:true}); g.exercises[g.exList.length-1]={sets:[]}; g.exOrder&&g.exOrder.push(g.exList.length-1);
+      const pre=names(g).join('|'); undoSwap(ci); check(names(g).join('|')===pre&&!names(g).includes(combo),'reset restored the combined card beside a mode: '+names(g));
+      // R11-2: complete, not-hard sessions add a rep when no heavier setting can be earned.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const h=(w,reps)=>{ const x={...history('2026-09-29',reps.map(n=>({...set(w,n),targetReps:reps[0],repTop:12})),le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:reps[0],plannedWorkSets:3}); return x; };
+      for(const [w,r,want] of [[50,12,13],[50,14,15],[180,12,13],[100,12,13],[50,20,20]]){ S.history=[h(w,[r,r,r])]; const p=getProgression(le,10,3,1);
+        check(p.weight===w&&p.reps===want,w+'×'+r+': '+JSON.stringify(p)); }
+      gym.loading=keep;
+    });
+    test('Codex round 12: Repeat Last beside a live combined card, caption at the rep ceiling', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R12-1: separate-mode history entries are skipped while a combined card holds the station.
+      let k=liveReset('lower'); S.weekFocus='general';
+      S.history=[{...history('2026-09-29',[set(90,12),set(90,12),set(90,12)],ad),split:'lower'}];
+      S.history[0].exercises.push({name:ab,sets:[set(80,12),set(80,12),set(80,12)]});
+      buildTodayWorkout(); let g=GS(k);
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(names(g).join('|')===before&&g.exercises[ci].sets[0].done,'Repeat Last added modes beside a live combined card: '+names(g));
+      // R12-2: at the automatic rep ceiling the caption says the aim holds.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      for(const w of [180,50]){
+        const below=loadProgressCaption(le,w,'general',12,3,15), at=loadProgressCaption(le,w,'general',12,3,20);
+        check(/keep adding reps/.test(below)&&!/holds/.test(below),w+' below ceiling: '+below);
+        check(/automatic progression holds at 20 reps/.test(at)&&!/keep adding/.test(at),w+' at ceiling: '+at);
+      }
+      gym.loading=keep;
+    });
+    test('Codex round 13: Repeat Last keeps edited set counts, re-plan keeps a logged combined card', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R13-1: a one-set edit survives Repeat Last.
+      let k=liveReset('upper'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      const bi=g.exList.findIndex(e=>isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight'); check(bi>=0,'fixture: no main lift');
+      const bn=g.exList[bi].n;
+      S.history=[{...history('2026-09-29',[set(135,8),set(135,8),set(135,8)],bn),split:getEffTpl(k)}];
+      const wk=()=>g.exercises[bi].sets.map((s,i)=>i).filter(i=>isStraightWorkSet(g.exercises[bi].sets[i]));
+      while(wk().length>1) removeExtraSet(bi,wk().pop()); buildTodayWorkout();
+      check(wk().length===1,'fixture: removal');
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(wk().length===1&&g.exercises[bi].sets[wk()[0]].weight==='135','Repeat Last restored removed sets: '+wk().length);
+      // R13-2: a length change keeps the logged combined card and adds no mode cards.
+      k=liveReset('lower'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k);
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); g.intensity='full'; buildTodayWorkout(); g=GS(k);
+      const hi=names(g).indexOf(hc);
+      check(hi>=0&&!names(g).includes(ad)&&!names(g).includes(ab),'re-plan scheduled modes beside a logged combined card: '+names(g));
+      check(hi>=0&&!g.exList[hi].carried&&g.exercises[hi].sets.some(s=>s.done&&s.weight==='150'),'combined card or its log lost: '+JSON.stringify(g.exList[hi]));
+    });
+    test('the workout picked in the switcher is highlighted green', () => {
+      const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
+      const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();
+      const opt=Array.from(document.querySelectorAll('#splitSwitcherList .split-opt')).find(o=>!o.classList.contains('selected'));
+      opt.click(); const css=getComputedStyle(opt).borderTopColor;
+      check(opt.classList.contains('selected')&&document.querySelectorAll('#splitSwitcherList .split-opt.selected').length===1,'tapped workout not selected');
+      check(/34, 197, 94/.test(css),'selected border not green: '+css);
+      showConfirm=confirm; closeModal('splitSwitcherModal');
     });
     test('automatic progression needs all planned ceiling sets and uses focus-sized loadable steps', () => {
       reset();const name='Bench Press (Barbell)';
@@ -2092,7 +2688,7 @@ let server, browser;
       for(const [n,load] of [[bench,150],[fly,100]]){
         const i=g.exList.findIndex(e=>e.n===n);
         check(i>=0,n+' missing from the chest workout');
-        g.exercises[i].sets.filter(isStraightWorkSet).forEach(row=>Object.assign(row,{weight:String(load),done:true,rpe:'8',reps:String(row.targetReps)}));
+        g.exercises[i].sets.filter(isStraightWorkSet).forEach(row=>Object.assign(row,{weight:String(load),done:true,rpe:'8',reps:String(row.repTop||row.targetReps)}));
       }
       doSaveWorkout(3,'');
       const saved=S.history.find(h=>h.type==='gym'&&h.date===k);

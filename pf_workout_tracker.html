@@ -499,11 +499,11 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 /* Split switcher */
 .split-opt{background:var(--s2);border:1px solid var(--b1);border-radius:11px;padding:12px 13px;cursor:pointer;margin-bottom:7px;transition:all .15s}
 .split-opt:hover{border-color:var(--ye)}
-.split-opt.recommended{border-color:var(--gr);background:rgba(34,197,94,.06)}
-.split-opt.selected{border-color:var(--ye);background:rgba(245,196,0,.07)}
+.split-opt.recommended{border-color:rgba(124,58,237,.55);background:rgba(124,58,237,.06)}
+.split-opt.selected{border-color:var(--gr);background:rgba(34,197,94,.12);box-shadow:0 0 0 1px var(--gr) inset}
 .split-opt-name{font-weight:600;font-size:13px;color:#fff;margin-bottom:2px}
 .split-opt-sub{font-size:10px;color:var(--mu);font-family:DM Mono,monospace}
-.split-rec-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:20px;background:rgba(34,197,94,.12);color:var(--gr);border:1px solid rgba(34,197,94,.2);font-family:DM Mono,monospace;font-size:9px;margin-left:6px}
+.split-rec-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:20px;background:rgba(124,58,237,.15);color:#a78bfa;border:1px solid rgba(124,58,237,.35);font-family:DM Mono,monospace;font-size:9px;margin-left:6px}
 /* Run splits */
 .split-row{display:grid;grid-template-columns:28px 1fr 1fr 1fr 28px;gap:6px;align-items:center;margin-bottom:6px}
 .split-row-hdr{display:grid;grid-template-columns:28px 1fr 1fr 1fr 28px;gap:6px;align-items:center;margin-bottom:4px}
@@ -3898,6 +3898,17 @@ function summarizeWorkSets(sets,focus,exName,plannedSets,plannedReps,lead){
   var repsHit=complete&&done.every(function(s){
     return Number(s.reps)>=(Number(s.targetReps)||plannedReps||(bodyweight?1:rule.ceil));
   });
+  // Double progression (December 2026): a set saved with a range carries its top (repTop);
+  // load goes up only once every work set reaches it. The per-session aim (targetReps) only
+  // decides the next aim. Sets saved before ranges existed have no repTop and keep the
+  // contract they were trained under: meeting the single target earned the increase.
+  // A session holding any ranged set is judged as a whole against that range: a started
+  // workout from before the update (legacy finished sets + ranged open sets) can't earn
+  // an increase on its lower-rep legacy rows.
+  var repTop=Math.max.apply(null,done.map(function(s){return Number(s.repTop)||0;}));
+  var topHit=complete&&done.every(function(s){
+    return Number(s.reps)>=(repTop||Number(s.targetReps)||plannedReps||(bodyweight?1:rule.ceil));
+  });
   var level=bodyweight&&isLevelExercise(exName)?String(done[done.length-1].level||''):undefined;
   // Best estimated max from a single completed set — never one set's load with another's reps.
   var e1rm=Math.max.apply(null,done.map(function(x){var w=Number(x.weight)||0,r=Number(x.reps)||0;return w>0&&r>0?est1RM(w,r):0;}));
@@ -3907,7 +3918,38 @@ function summarizeWorkSets(sets,focus,exName,plannedSets,plannedReps,lead){
   return {weight:weight,level:level,reps:editedReps?Number(editedReps.reps):minReps,minReps:minReps,sets:done.length,
     allCompleted:complete,repsHit:repsHit&&levelMatch,highEffort:highEffort,easy:easy,editedReps:!!editedReps,
     hasTarget:!!plannedReps||all.every(function(set){return Number(set.targetReps)>0;}),sameWeight:sameWeight,
-    ceilingHit:repsHit&&levelMatch&&sameWeight&&!highEffort&&!mixed&&!isAssistanceExercise(exName),e1rm:e1rm,mixedRoles:mixed};
+    ceilingHit:topHit&&repsHit&&levelMatch&&sameWeight&&!highEffort&&!mixed&&!isAssistanceExercise(exName),e1rm:e1rm,mixedRoles:mixed,
+    repTop:repTop||0};
+}
+// Is any heavier loadable setting available on this equipment at all?
+function hasHeavierSetting(name,weight){
+  try{ return snapToLoadable(name,weight+0.01,'up')>weight; }catch(e){ return true; }
+}
+// What it takes to earn more load at this weight, in the card's words.
+// The fewest reps on every set that earn more load at this weight, asked of the same rule
+// that makes the recommendation (earnedNextWeight), with or without an easy RPE.
+function repsToEarnLoad(name,weight,focus,top,easy){
+  for(var r=top;r<=top+15;r++){
+    if(earnedNextWeight(name,{weight:weight,ceilingHit:true,easy:!!easy,minReps:r,repTop:top},focus)>weight) return r;
+  }
+  return 0;
+}
+// Automatic rep progression stops this far past the range top when no load can be earned
+// (getProgression's _noLoad).
+var REP_AIM_OVER_TOP=8;
+function loadProgressCaption(name,weight,focus,top,workSets,aim){
+  // At the automatic rep ceiling the aim holds, so the card says so (Codex R12-2).
+  var _held=aim!=null&&aim>=top+REP_AIM_OVER_TOP?' · automatic progression holds at '+aim+' reps':' · keep adding reps';
+  if(!hasHeavierSetting(name,weight)) return 'heaviest setting'+_held;
+  // Load only rises from a full session (summarizeWorkSets: at least MIN_WORK_SETS work sets).
+  if(workSets!=null&&workSets<MIN_WORK_SETS) return 'weight goes up only with '+MIN_WORK_SETS+'+ work sets';
+  var r=repsToEarnLoad(name,weight,focus,top,false);
+  var re=S.prefs&&S.prefs.trackRPE?repsToEarnLoad(name,weight,focus,top,true):0;
+  var easyNote=re&&(!r||re<r)?' · '+re+' if every set is RPE 7 or easier':'';
+  if(r===top) return top+' on all sets → add weight'+easyNote;
+  if(r) return r+' on all sets → add weight (bigger step)'+easyNote;
+  var nxt=snapToLoadable(name,weight+0.01,'up');
+  return 'next setting ('+toDisplayWeight(nxt)+' '+getWeightUnit()+') is over a 10% jump'+_held+easyNote;
 }
 function nextProgressionWeight(name,weight,focus,easy){
   focus=normalizeFocus(focus);
@@ -4593,6 +4635,12 @@ function equipmentBodyArea(item,sectionId){
 // whose sled already weighs 160 lb is not a suggestion, it is a wrong number.
 // slotLead (optional): the role of the slot the exercise is being prescribed for, when it is
 // not on today's list yet (a swap preview).
+// Loaded lifts progress by double progression inside a rep range. Bodyweight, level gear,
+// timed holds, assisted machines and strength-program lifts keep their own rules.
+function repRangeApplies(exName){
+  return getExType(exName)!=='bodyweight'&&!isLevelExercise(exName)&&!isTimedHold(exName)&&
+    !isAssistanceExercise(exName)&&!getActiveProgramFor(exName);
+}
 function getProgression(exName, targetReps, targetSets, weightMult, slotLead){
   var res=_getProgressionRaw(exName, targetReps, targetSets, weightMult, slotLead);
   try{
@@ -4605,6 +4653,17 @@ function getProgression(exName, targetReps, targetSets, weightMult, slotLead){
     // while the base weight happens to be a multiple of 5; once you correct a sled to
     // its real weight it stops being true.
     if(res&&res.weight>0) res.weight=snapToLoadable(exName,res.weight);
+    // The focus's rep range travels with every loaded suggestion, so the card can show
+    // "8–12" with today's aim rather than a single number.
+    if(res&&!res.range&&repRangeApplies(exName)){
+      var _lead=slotLead!=null?!!slotLead:_leadRoleOf(exName);
+      var _rr=exerciseProgressionRule(exName,getWorkoutFocus(),_lead!=null?{n:exName,lead:_lead}:undefined);
+      if(_rr&&_rr.ceil>_rr.floor) res.range=[_rr.floor,_rr.ceil];
+    }
+    // The range floor is the lowest aim. A lower rep count typed on a set is a log (or a
+    // choice for that day), not a new standing target, so the card, the prefilled reps
+    // and the next aim all start from the floor.
+    if(res&&res.range&&typeof res.reps==='number'&&res.reps<res.range[0]) res.reps=res.range[0];
   }catch(e){}
   return res;
 }
@@ -4687,7 +4746,32 @@ function inferStrengthRef(exName){
   }
   return null;
 }
-function _getProgressionRaw(exName, targetReps, targetSets, weightMult, slotLead){
+// The estimated max a session shows on every set: its weakest set at the working load.
+function repeatableE1(s){
+  if(!s) return 0;
+  var w=Number(s.weight)||0, r=Number(s.minReps)||0, rep=w>0&&r>0?est1RM(w,r):0;
+  return rep>0?Math.min(rep,Number(s.e1rm)||rep):(Number(s.e1rm)||0);
+}
+// The load a qualifying session earns next time: the normal step, or — when every set
+// went two or more reps past the range top (or the old single target) — the surplus
+// converted to load (Epley) plus the step, never more than +10 % in one session. Used by
+// the next suggestion, the in-workout toast and the saved summary alike.
+function earnedNextWeight(name,last,focus){
+  var lastW=Number(last&&last.weight)||0;
+  if(!last||!last.ceilingHit) return lastW;
+  var nextW=nextProgressionWeight(name,lastW,focus,last.easy);
+  var tgt=Number(last.repTop)||Number(last.targetReps)||0, got=Number(last.minReps)||0;
+  if(lastW>0&&tgt>0&&got>=tgt+2){
+    var eq=snapToLoadable(name,lastW*(1+got/30)/(1+tgt/30),'down');
+    var up=nextProgressionWeight(name,Math.max(lastW,eq),focus,last.easy);
+    var cap=snapToLoadable(name,lastW*1.10,'down');
+    up=cap>lastW?Math.min(up,cap):lastW;
+    if(up>nextW) nextW=up;
+  }
+  return nextW;
+}
+// _basis (internal): judge this session instead of the latest one.
+function _getProgressionRaw(exName, targetReps, targetSets, weightMult, slotLead, _basis){
 // Active strength program drives its main lifts (top working set headline; per-set ramp
 // is applied in the set renderer). Accessories fall through to focus-based progression.
 if(isAssistanceExercise(exName)){
@@ -4705,7 +4789,7 @@ var type = getExType(exName);
 if(!weightMult) weightMult=1.0;
 function applyMult(w){ if(!w||w===0) return w; return Math.round((w*weightMult)/5)*5; }
 var focus=getWorkoutFocus(), _curLead=slotLead!=null?!!slotLead:_leadRoleOf(exName);
-var lastSession=getLastExSession(exName,undefined,_curLead);
+var lastSession=_basis||getLastExSession(exName,undefined,_curLead);
 var rule=exerciseProgressionRule(exName,focus,_curLead!=null?{n:exName,lead:_curLead}:undefined);
 if(type==='bodyweight'){
   if(!lastSession) return {weight:null,reps:targetReps,sets:targetSets,badge:''};
@@ -4714,6 +4798,21 @@ if(type==='bodyweight'){
   return {weight:null,level:lastSession.level,reps:reps,sets:targetSets,badge:step>0?'prog':'prev',msg:step>0?'+'+step+(isTimedHold(exName)?' sec':' reps'):'previous target'};
 }
 if(lastSession){
+  // Fewer than three completed work sets is too little evidence to replace the reference:
+  // an earlier qualifying session stands unless the short one shows more (Codex F8).
+  // The earlier qualifying session keeps its prescription (step included); the short one
+  // can only argue for holding a heavier load, never for a new step or a lower one.
+  if(!_basis&&(lastSession.sets||0)<MIN_WORK_SETS){
+    var _qual=getLastExSession(exName,undefined,_curLead,MIN_WORK_SETS);
+    if(_qual&&_qual.weight>0){
+      var _fromQual=_getProgressionRaw(exName,targetReps,targetSets,weightMult,slotLead,_qual);
+      var _fromShort=_getProgressionRaw(exName,targetReps,targetSets,weightMult,slotLead,
+        Object.assign({},lastSession,{ceilingHit:false,allCompleted:false}));
+      if(_fromShort&&_fromQual&&(_fromShort.weight||0)>(_fromQual.weight||0))
+        return Object.assign(_fromShort,{badge:'prev',msg:'held from a shorter workout'});
+      return _fromQual;
+    }
+  }
   var lastW=lastSession.weight, lastR=lastSession.reps;
   var _focusChanged=!!lastSession.focus&&lastSession.focus!==normalizeFocus(focus);
   // Strength: a lift that moves between the lead slot (3–5) and a supporting slot (6–8)
@@ -4723,23 +4822,68 @@ if(lastSession){
     lastSession.lead!=null&&_curLead!=null&&!!lastSession.lead!==_curLead;
   if(lastW>0&&(_focusChanged||_roleChanged)){
     var _tr=Array.isArray(targetReps)?targetReps[0]:Number(targetReps)||rule.floor;
-    var _e1=lastSession.e1rm||est1RM(lastW,lastR);
+    // A repeatable estimate (the weakest set at the working load), never one outlier set.
+    var _e1=repeatableE1(lastSession)||est1RM(lastW,lastR);
     var adjusted=snapToLoadable(exName,Math.min(lastW,_e1/(1+(_tr+FOCUS_RIR[normalizeFocus(focus)])/30)),'down');
     if(_roleChanged&&_tr<lastR) adjusted=snapToLoadable(exName,_e1/(1+(_tr+FOCUS_RIR.power)/30),'down');
+    // Targets met last time: progress across the switch too (user request, December
+    // 2026). Start from the load that matches last session's effort at the new rep
+    // target (e1RM, not capped at last time's load — fewer reps means heavier), then take
+    // the normal progression step on top of it.
+    if(_focusChanged&&lastSession.ceilingHit&&!lastSession.mixedRoles){
+      var _eqF=snapToLoadable(exName,_e1/(1+(_tr+FOCUS_RIR[normalizeFocus(focus)])/30),'down');
+      var _upF=_eqF>0?nextProgressionWeight(exName,_eqF,focus,lastSession.easy):0;
+      if(_upF>_eqF) return {weight:_upF,reps:targetReps,sets:targetSets,badge:'prog',
+        msg:'targets met · adjusted for the new focus'};
+      // No heavier step on this equipment: progress by a rep at the matched load.
+      if(_eqF>0) return {weight:_eqF,reps:_tr+1,sets:targetSets,badge:'prog',
+        msg:'+1 rep · adjusted for the new focus'};
+    }
     return {weight:adjusted,reps:targetReps,sets:targetSets,badge:'prev',msg:_focusChanged?'adjusted for the new focus':'adjusted for the new rep range'};
   }
+  // On a coarse stack the reps that earn the next setting can sit above the range; that
+  // count is then the aim's ceiling instead of the range top.
+  var _coarseCap=lastW>0&&hasHeavierSetting(exName,lastW)?repsToEarnLoad(exName,lastW,focus,Number(lastSession.repTop)||rule.ceil,lastSession.easy):0;
   if((lastW>0||getExType(exName)==='plate_machine')&&lastSession.ceilingHit){
-    var nextW=nextProgressionWeight(exName,lastW,focus,lastSession.easy);
+    var nextW=earnedNextWeight(exName,lastSession,focus);
     if(nextW>lastW) return {weight:nextW,reps:rule.floor,sets:targetSets,badge:'prog',
       msg:'+'+toDisplayWeight(nextW-lastW)+' '+getWeightUnit()};
-    // Fixed or coarse loads can still progress through reps at the same setting.
-    if(lastR<Math.max(rule.ceil,isHomeMode()?20:rule.ceil))
-      return {weight:lastW,reps:lastR+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
+    // Fixed or coarse loads can still progress through reps at the same setting. On a
+    // coarse stack the aim keeps climbing toward the reps that earn the next setting
+    // (Codex R6-3), so following the aim leads to the load increase.
+    // One rep past the weakest set, never past a better one (Codex R7-4).
+    var _weak=Number(lastSession.minReps)||lastR;
+    // When no heavier setting can be earned (top of the stack, or the next one is over the
+    // +10 % cap) reps are the only progress left: keep adding them, up to 8 past the range
+    // top (Codex R11-2), as the card's "keep adding reps" says.
+    var _noLoad=lastW>0&&!_coarseCap?rule.ceil+REP_AIM_OVER_TOP:0;
+    if(_weak<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_coarseCap,_noLoad))
+      return {weight:lastW,reps:_weak+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
+  }
+  // Double progression inside the range: same load, aim one rep past the weakest set of a
+  // complete session (Plotkin 2022: adding reps grows muscle and strength about as well as
+  // adding load). A very hard session (RPE ≥ 9.5) holds the aim instead.
+  if(lastW>0&&!lastSession.ceilingHit&&lastSession.allCompleted&&lastSession.sameWeight&&!lastSession.mixedRoles){
+    var _min=Number(lastSession.minReps)||0;
+    // Above the range on a coarse stack, the cap is the earning count, so a hard or missed
+    // session holds or builds from its own reps instead of falling back to the range top.
+    // At the equipment's heaviest setting the reps already done are held, never cut back to
+    // the range top (Codex R8-2).
+    // Also when the next setting can't be earned at all (over a 10% jump, Codex R10-2).
+    var _atMax=lastW>0&&!_coarseCap?_min:0;
+    var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap,_atMax),lastSession.highEffort?_min:_min+1));
+    if(_aim>_min) return {weight:lastW,reps:_aim,sets:targetSets,badge:'prog',
+      msg:_min>=rule.floor?'+1 rep':'build to '+rule.floor+'+ reps'};
+    return {weight:lastW,reps:_aim,sets:targetSets,badge:'prev',msg:'previous work sets'};
   }
   // Keep the previous result as the starting point, including a manually lowered target.
   // At an equipment cap (no heavier step exists) the reps already earned are held, even
   // above the range ceiling — dropping them would be a step backwards.
-  var nextReps=lastSession.editedReps?lastR:lastSession.ceilingHit?Math.max(rule.floor,lastR):Math.max(rule.floor,Math.min(rule.ceil,lastR));
+  // An unfinished session keeps the reps its completed sets reached when they sit above the
+  // range at the heaviest setting or on a coarse stack (Codex R9-2); it just doesn't progress.
+  // _coarseCap is 0 both at the heaviest setting and when the next one is over the +10 % cap.
+  var _holdCap=Math.max(rule.ceil,_coarseCap,lastW>0&&!_coarseCap?lastR:0);
+  var nextReps=lastSession.editedReps?lastR:lastSession.ceilingHit?Math.max(rule.floor,lastR):Math.max(rule.floor,Math.min(_holdCap,lastR));
   return {weight:lastW,reps:nextReps,sets:targetSets,badge:'prev',msg:'previous work sets'};
 }
 
@@ -4878,7 +5022,8 @@ function getLastExSessionSets(exName){
 // curLead (optional): the role being prescribed now. When a past exercise holds work from
 // both roles, only the work done in that role is used (or, if none, the other role's work
 // flagged as such so the load is re-derived rather than progressed).
-function getLastExSession(exName, overrideFocus, curLead){
+// minSets (optional): skip sessions with fewer completed work sets than this.
+function getLastExSession(exName, overrideFocus, curLead, minSets){
   var history=priorGymHistory();
   for(var i=0;i<history.length;i++){
     var ex=(history[i].exercises||[]).find(function(e){return e.name===exName&&!e.skipped;});
@@ -4902,6 +5047,7 @@ function getLastExSession(exName, overrideFocus, curLead){
       _planned=_sets.length;
     }
     var result=ex&&summarizeWorkSets(_sets,_hf,exName,_planned,ex.targetReps,_wasLead);
+    if(result&&minSets&&result.sets<minSets) continue;
     if(result){
       // Work of unknown role alongside tagged work: never a basis for adding load.
       if(_partial) result.ceilingHit=false;
@@ -6180,6 +6326,10 @@ var QUICK_REST_BY_FOCUS={muscle:90,power:180,general:60,tone:70,endurance:30,che
 // User house rule: never fewer than three work sets on any exercise, whatever the focus,
 // intensity, weight or rep count. This is the user's house rule, not a biological minimum; lower doses can also help.
 var MIN_WORK_SETS=3;
+// What the athlete may set by hand (December 2026, at the user's request): the engine
+// still PRESCRIBES at least MIN_WORK_SETS, but on the Today card any exercise can be
+// edited down to one work set or up to USER_MAX_WORK_SETS, whatever the focus.
+var USER_MIN_WORK_SETS=1, USER_MAX_WORK_SETS=10;
 
 // Focus- AND exercise-specific set counts. Compounds (priority ≤1 / isCompound) get more
 // sets than accessories, and the count shifts by focus: Power = more sets of few reps
@@ -6219,6 +6369,9 @@ function workSetRange(ex, focus){
 }
 var _workSetHistoryIndex={};
 function latestWorkSetAdjustment(name){
+  // A set added or removed in one workout belongs to that workout only (user request,
+  // December 2026): later sessions start again from the focus's own prescription.
+  return 0;
   var history=S.history, key=[dKey(vDate),isHomeMode()?'home':getActiveGym().id].join('|');
   if(_workSetHistoryIndex.history!==history||_workSetHistoryIndex.length!==history.length||_workSetHistoryIndex.key!==key){
     var adjustments=Object.create(null);
@@ -6374,7 +6527,7 @@ function _exLiftSecondsRaw(rawEx, intensity, fp, focus, quickGym, asPrescribed, 
   var restTotal=(sets-1)*rest*TIME_MODEL.restSlopMult;
   var wu=0;
   if((rawEx.warmupRamp||needsLoadedWarmup(rawEx))&&(S.prefs?S.prefs.showWarmups!==false:true)){
-    var warmupCount=exerciseData&&exerciseData.warmupPlan?exerciseData.warmupPlan.length:(rawEx.warmupRamp?rawEx.warmupRamp.length:2);
+    var warmupCount=exerciseData&&exerciseData.warmupPlan?activeWarmups(exerciseData.warmupPlan).length:(rawEx.warmupRamp?rawEx.warmupRamp.length:2);
     wu=warmupCount*(TIME_MODEL.warmupSetSec+TIME_MODEL.warmupRestSec);
   }
   var transition=(isComp&&getExType(rawEx.n)!=='machine')?TIME_MODEL.transitionCompoundSec:TIME_MODEL.transitionMachineSec;
@@ -6874,12 +7027,173 @@ var SUPERSET_ANTAGONISTS={
 // Pick antagonist pairs among the chosen exercises. Only accessory work is paired —
 // pairing two heavy compounds costs more on the bar than it saves on the clock — and
 // a pair is never split across a mid-workout cardio block.
+// ── SAME-MACHINE PAIRS (user request, December 2026) ───────────────────────────
+// One machine, two movements: whenever a gym workout includes either movement, it
+// includes the other as well, straight after it, so both are done back to back while
+// the machine is set up. A listing that names the whole machine ("Hip Abductor /
+// Adductor Machine") becomes both movements. Pairs are never split by a superset.
+var SAME_MACHINE_PAIRS=[
+  {modes:['Pec Deck / Fly Machine','Pec Fly / Rear Delt (Rear)'], combined:['Rear Delt / Pec Fly Machine']},
+  {modes:['Seated Hip Adduction Machine','Seated Hip Abduction Machine'], combined:['Hip Abductor / Adductor Machine']}
+];
+function machinePairOf(name){
+  for(var i=0;i<SAME_MACHINE_PAIRS.length;i++){
+    var p=SAME_MACHINE_PAIRS[i], m=p.modes.indexOf(name);
+    if(m>=0) return {pair:p, partner:p.modes[1-m], combined:false};
+    if(p.combined.indexOf(name)>=0) return {pair:p, partner:null, combined:true};
+  }
+  return null;
+}
+function _libTarget(name){
+  try{ for(var g in ELIB){ var it=(ELIB[g]||[]).find(function(e){return e.n===name;}); if(it) return it.t||''; } }catch(e){}
+  return '';
+}
+function _pairModeExercise(name,src,k,intensity){
+  var focus=getWorkoutFocus(k), quick=intensity==='quick'&&!isHomeMode(k);
+  var ex=prescriptionForFocus({n:name,t:_libTarget(name)||(src&&src.t)||'',sets:MIN_WORK_SETS,reps:12,rest:60,p:Math.max(2,(src&&src.p)||2)},focus,quick);
+  ex.sets=_focusSetCount(ex,intensity,focus); ex.pair=true;
+  return ex;
+}
+function _pairModeOk(name,gym,used){
+  return used.indexOf(name)<0&&isExerciseAvailable(name,gym.equipment)&&(typeof isExerciseUserEnabled!=='function'||isExerciseUserEnabled(name));
+}
+// Fresh plan: returns a new list with every pair complete and adjacent.
+function enforceMachinePairs(exs,k,intensity){
+  if(isHomeMode(k)) return exs;
+  var gym=getActiveGym(), out=[], used=[];
+  var names=exs.map(function(e){return e.n;});
+  exs.forEach(function(ex){
+    if(used.indexOf(ex.n)>=0) return; // already placed beside its partner
+    var mp=machinePairOf(ex.n);
+    if(!mp||ex.carried){ out.push(ex); used.push(ex.n); return; }
+    if(mp.combined){
+      var modes=mp.pair.modes.filter(function(m){return _pairModeOk(m,gym,used)&&names.indexOf(m)<0;});
+      // The list already names the movements themselves: the combined card is redundant.
+      if(!modes.length&&mp.pair.modes.some(function(m){return names.indexOf(m)>=0;})) return;
+      if(!modes.length){ out.push(ex); used.push(ex.n); return; }
+      modes.forEach(function(m){ out.push(_pairModeExercise(m,ex,k,intensity)); used.push(m); });
+      return;
+    }
+    out.push(ex); used.push(ex.n);
+    var later=exs.find(function(e){return e.n===mp.partner;});
+    if(later){ out.push(later); used.push(later.n); }
+    else if(_pairModeOk(mp.partner,gym,used)){ out.push(_pairModeExercise(mp.partner,ex,k,intensity)); used.push(mp.partner); }
+  });
+  return out;
+}
+// Started / swapped session: index-keyed data must not move, so a missing partner is
+// appended to the list and placed straight after its pair in the visual order.
+function ensurePairPartnersInSession(k,sess){
+  if(isHomeMode(k)||!sess||!sess.exList||!sess.exList.length) return [];
+  var gym=getActiveGym(), changed=false, intensity=sess.intensity||'standard', added=[];
+  // A movement the athlete swapped out of this workout is their explicit choice: it is
+  // not re-added as a partner (undoing the swap brings it back in its own slot).
+  var swappedOut=Object.keys(sess.swapOriginals||{}).filter(function(i){return S.swaps[swapKeyOf(k,Number(i))];})
+    .map(function(i){return sess.swapOriginals[i]&&sess.swapOriginals[i].n;});
+  sess.exList.slice().forEach(function(ex,i){
+    var mp=machinePairOf(ex&&ex.n);
+    if(!mp||mp.combined||ex.carried) return;
+    var data=sess.exercises&&sess.exercises[i];
+    if(data&&data.skipped) return;
+    var names=sess.exList.map(function(e){return e.n;});
+    if(names.indexOf(mp.partner)>=0||swappedOut.indexOf(mp.partner)>=0||!_pairModeOk(mp.partner,gym,names)) return;
+    var ni=sess.exList.length;
+    sess.exList.push(Object.assign(_pairModeExercise(mp.partner,ex,k,intensity),{pairFor:i}));
+    added.push(ni);
+    if(Array.isArray(sess.exOrder)&&sess.exOrder.length===ni){
+      var pos=sess.exOrder.indexOf(i);
+      sess.exOrder.splice(pos<0?sess.exOrder.length:pos+1,0,ni);
+    }
+    changed=true;
+  });
+  if(dropPairSupersets(sess)) changed=true;
+  if(reconcilePairOrder(sess)) changed=true;
+  if(changed) saveS();
+  return added;
+}
+// A superset link on a pair movement (an older template, older data) would pull the two
+// apart; pairs never superset (Codex R7-1), so such links are dropped. Others stay.
+function dropPairSupersets(sess){
+  var changed=false;
+  if(sess&&sess.supersets&&sess.exList) Object.keys(sess.supersets).forEach(function(a){
+    var b=sess.supersets[a], ea=sess.exList[a], eb=sess.exList[b];
+    if((ea&&machinePairOf(ea.n))||(eb&&machinePairOf(eb.n))){
+      delete sess.supersets[a]; if(sess.supersets[b]==Number(a)) delete sess.supersets[b];
+      sess.activeSuperset=undefined; changed=true;
+    }
+  });
+  return changed;
+}
+// Both movements of a pair sit next to each other in the visual order. Only exOrder moves,
+// so index-keyed data (sets, swaps, supersets) is untouched. anchor: the index that keeps
+// its place (the card just dragged); otherwise whichever comes first stays put.
+function reconcilePairOrder(sess,anchor){
+  if(!sess||!sess.exList||!Array.isArray(sess.exOrder)) return false;
+  var list=sess.exList, order=sess.exOrder, changed=false;
+  SAME_MACHINE_PAIRS.forEach(function(p){
+    var a=list.findIndex(function(e){return e&&e.n===p.modes[0]&&!e.carried;});
+    var b=list.findIndex(function(e){return e&&e.n===p.modes[1]&&!e.carried;});
+    if(a<0||b<0) return;
+    var pa=order.indexOf(a), pb=order.indexOf(b);
+    if(pa<0||pb<0||Math.abs(pa-pb)===1) return;
+    var lead=(anchor===a||anchor===b)?anchor:(pa<pb?a:b), follow=lead===a?b:a;
+    order.splice(order.indexOf(follow),1);
+    order.splice(order.indexOf(lead)+1,0,follow);
+    changed=true;
+  });
+  return changed;
+}
+// A fresh plan whose list changed (a pair expanded, a combined card dropped): carry the
+// index-keyed plan data by exercise name so a link or note never lands on a different
+// exercise. Links that touch a pair movement are dropped (a pair is never superset).
+// Set data on a combined card is ambiguous (which movement was it?), so it is not copied
+// onto either movement; it is kept as a note on the first one.
+function remapPlanMeta(sess,oldList,newList,oldData){
+  oldList=oldList||[];
+  var same=oldList.length===newList.length&&oldList.every(function(e,i){return e&&newList[i]&&e.n===newList[i].n;});
+  if(same) return;
+  function at(n){
+    var j=newList.findIndex(function(e){return e.n===n;}); if(j>=0) return j;
+    var mp=machinePairOf(n); if(!mp||!mp.combined) return -1;
+    for(var m=0;m<mp.pair.modes.length;m++){ j=newList.findIndex(function(e){return e.n===mp.pair.modes[m];}); if(j>=0) return j; }
+    return -1;
+  }
+  if(sess.supersets&&Object.keys(sess.supersets).length){
+    var ns={};
+    Object.keys(sess.supersets).forEach(function(a){
+      var oa=oldList[a], ob=oldList[sess.supersets[a]]; if(!oa||!ob||machinePairOf(oa.n)||machinePairOf(ob.n)) return;
+      var na=newList.findIndex(function(e){return e.n===oa.n;}), nb=newList.findIndex(function(e){return e.n===ob.n;});
+      if(na>=0&&nb>=0) ns[na]=nb;
+    });
+    sess.supersets=ns; sess.activeSuperset=undefined;
+  }
+  if(Array.isArray(sess.exOrder)){
+    var ord=[];
+    sess.exOrder.forEach(function(oi){ var o=oldList[oi], ni=o?at(o.n):-1; if(ni>=0&&ord.indexOf(ni)<0) ord.push(ni); });
+    newList.forEach(function(e,ni){
+      if(ord.indexOf(ni)>=0) return;
+      var mp=machinePairOf(e.n), mate=mp&&!mp.combined?newList.findIndex(function(x){return x.n===mp.partner;}):-1, pos=mate>=0?ord.indexOf(mate):-1;
+      if(pos>=0) ord.splice(pos+1,0,ni); else ord.push(ni);
+    });
+    sess.exOrder=ord;
+  }
+  var notes={};
+  Object.keys(sess.exNotes||{}).forEach(function(oi){ var o=oldList[oi], ni=o?at(o.n):-1; if(ni>=0&&sess.exNotes[oi]) notes[ni]=sess.exNotes[oi]; });
+  oldList.forEach(function(oe,oi){
+    var mp=machinePairOf(oe&&oe.n); if(!mp||!mp.combined||newList.some(function(e){return e.n===oe.n;})) return;
+    var d=oldData&&oldData[oi], rows=((d&&d.sets)||[]).filter(function(x){return x&&(x.weight!==''&&x.weight!=null||x.reps!==''&&x.reps!=null);});
+    var ni=at(oe.n); if(ni<0||!rows.length) return;
+    var txt='Saved as '+oe.n+': '+rows.map(function(x){return (x.weight||'?')+'×'+(x.reps||'?');}).join(', ')+' (enter each movement\'s own weight)';
+    notes[ni]=notes[ni]?notes[ni]+' · '+txt:txt;
+  });
+  sess.exNotes=notes;
+}
 function computeAutoSupersets(exs, midCardByIndex, maxPairs, focus){
   var pairs=[], used={};
   maxPairs=maxPairs||2;
   function mg(n){ try{ return (typeof getMG==='function')?getMG(n):null; }catch(e){ return null; } }
   function isHeavy(ex){ return (focus==='chestcore'&&ex.anchor)||((ex.p!=null&&ex.p<=1)&&(typeof isCompound==='function'&&isCompound(ex.n))); }
-  function eligible(i){ return !used[i]&&exs[i]&&!isHeavy(exs[i])&&mg(exs[i].n); }
+  function eligible(i){ return !used[i]&&exs[i]&&!isHeavy(exs[i])&&!machinePairOf(exs[i].n)&&mg(exs[i].n); }
   // Partners must be close together (short walk between stations) and must not have a
   // cardio block between them.
   function adjacentOk(a,b){
@@ -6929,7 +7243,7 @@ function _replanSession(k,gym){
   });
   gym.exListPinned=false; gym.fromTemplateName=null;
   gym.supersets={}; gym.activeSuperset=undefined; gym.userUnlinkedSupersets=false;
-  gym.exOrder=null; gym.smartNote=null; gym.lastAppliedKey=null; gym.swapOriginals={}; gym.swapOriginalData={};
+  gym.exOrder=null; gym.smartNote=null; gym.lastAppliedKey=null; clearSwapState(gym);
   // Exercise notes are keyed by list position: carry them by exercise name instead.
   var _notes={}; (gym.exList||[]).forEach(function(e,i){ if(gym.exNotes&&gym.exNotes[i]) _notes[e.n]=gym.exNotes[i]; });
   gym._noteCarry=_notes; gym.exNotes={};
@@ -7021,6 +7335,7 @@ sess._estDuration=_sel.estMin;
 // Set data is keyed by exercise index, so reselecting here could relabel real lifts.
 var hasLogged=Object.values(sess.exercises||{}).some(function(e){return (e.sets||[]).some(function(s){return s.done;});});
 if((_started||hasLogged||hasSwaps||isSessionComplete(k))&&sess.exList&&sess.exList.length&&!_replan){
+  if(_live) ensurePairPartnersInSession(k,sess);
   exs=sess.exList.slice();
 } else {
   var usedExNames=[];
@@ -7038,12 +7353,29 @@ if((_started||hasLogged||hasSwaps||isSessionComplete(k))&&sess.exList&&sess.exLi
     var _af=getWorkoutFocus(k), _ax=prescriptionForFocus({n:a.n,t:a.t||'',sets:MIN_WORK_SETS,reps:10,rest:75,p:3},_af,intensity==='quick'&&!isHomeMode(k));
     _ax.sets=_focusSetCount(_ax,intensity,_af); _ax.added=true; exs.push(_ax);
   });
+  // Pairs are completed only for a workout that can still be done (not a past plan).
+  if(_live) exs=enforceMachinePairs(exs,k,intensity);
   // Only carry editable state for the same exercise, never for a reused index.
   if(sess.exList){
     var oldData=sess.exercises||{}, remapped={};
     if(_replan){
       // Exercises already worked on that the new plan does not include stay at the top,
       // finished as they are, so nothing logged is lost or relabelled.
+      // A logged legacy combined card stays the station's card in the new plan; its two
+      // modes are not scheduled beside it unless they were already worked (Codex R13-2).
+      var _loggedAt=function(oi){ var d=oldData[oi]; return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(x){return x.done;})); };
+      sess.exList.forEach(function(oe,oi){
+        var mp=machinePairOf(oe.n); if(!mp||!mp.combined||!_loggedAt(oi)) return;
+        var pos=exs.findIndex(function(e){return mp.pair.modes.indexOf(e.n)>=0;});
+        exs=exs.filter(function(e){
+          if(mp.pair.modes.indexOf(e.n)<0) return true;
+          var o=sess.exList.findIndex(function(x){return x.n===e.n;}); return o>=0&&_loggedAt(o);
+        });
+        if(!exs.some(function(e){return e.n===oe.n;})){
+          var kept=Object.assign({},oe); delete kept.carried;
+          exs.splice(pos>=0?Math.min(pos,exs.length):exs.length,0,kept);
+        }
+      });
       var _carried=[];
       sess.exList.forEach(function(oe,oi){
         var d=oldData[oi];
@@ -7055,12 +7387,13 @@ if((_started||hasLogged||hasSwaps||isSessionComplete(k))&&sess.exList&&sess.exLi
       exs=_carried.concat(exs);
     }
     exs.forEach(function(ex,i){var old=sess.exList.findIndex(function(e){return e.n===ex.n;});if(old>=0&&oldData[old])remapped[i]=oldData[old];});
+    if(!_replan) remapPlanMeta(sess,sess.exList,exs,oldData);
     if(_replan){
       // A kept exercise follows the new prescription for whatever is still to do:
       // logged sets stay exactly as logged, untouched suggestions are re-derived.
       exs.forEach(function(ex,i){
         var d=remapped[i]; if(!d||ex.carried) return;
-        var room=Math.max(0,Math.min(d.workSetOverride||ex.sets||MIN_WORK_SETS,workSetRange(ex,getWorkoutFocus(k))[1])-(d.sets||[]).filter(function(x){return x.done&&(x.type||'wk')!=='wu'&&!x.spec;}).length);
+        var room=Math.max(0,Math.min(d.workSetOverride||ex.sets||MIN_WORK_SETS,USER_MAX_WORK_SETS)-(d.sets||[]).filter(function(x){return x.done&&(x.type||'wk')!=='wu'&&!x.spec;}).length);
         d.sets=(d.sets||[]).filter(function(x){
           if(x.done) return true;
           if(x.spec||room<=0) return false; // specialty extras are re-planned for the new focus
@@ -7078,7 +7411,7 @@ exs=exs.map(function(ex,i){
   var d=sess.exercises[i];
   if(!d||!d.workSetOverride||ex.carried) return ex;
   if(_replan||!d.workSetBase) d.workSetBase=ex.sets;
-  if(_replan) d.workSetOverride=Math.min(d.workSetOverride,workSetRange(ex,getWorkoutFocus(k))[1]);
+  if(_replan) d.workSetOverride=Math.min(d.workSetOverride,USER_MAX_WORK_SETS);
   return Object.assign({},ex,{sets:d.workSetOverride});
 });
 sess.planKey=_planKey;
@@ -7087,8 +7420,9 @@ sess.planKey=_planKey;
 // quick-fill): the duration engine above can pick different exercises/counts than
 // the legacy template re-filter those consumers used to rebuild, which silently
 // dropped or misattributed logged sets.
-sess.exList=exs.map(function(e){var o={n:e.n,t:e.t,sets:e.sets,reps:e.reps,rest:e.rest,p:e.p};if(e.carried)o.carried=true;if(e.anchor)o.anchor=true;if(e.lead)o.lead=true;if(e.added)o.added=true;if(e.main)o.main=true;if(e.replaces)o.replaces=e.replaces;if(e.warmupRamp)o.warmupRamp=e.warmupRamp;return o;});
+sess.exList=exs.map(function(e){var o={n:e.n,t:e.t,sets:e.sets,reps:e.reps,rest:e.rest,p:e.p};if(e.carried)o.carried=true;if(e.anchor)o.anchor=true;if(e.lead)o.lead=true;if(e.added)o.added=true;if(e.pair)o.pair=true;if(e.pairFor!=null)o.pairFor=e.pairFor;if(e.main)o.main=true;if(e.replaces)o.replaces=e.replaces;if(e.warmupRamp)o.warmupRamp=e.warmupRamp;return o;});
 if(sess._noteCarry){ sess.exNotes={}; sess.exList.forEach(function(e,i){ if(sess._noteCarry[e.n]) sess.exNotes[i]=sess._noteCarry[e.n]; }); delete sess._noteCarry; }
+if(_live&&!isHomeMode(k)&&dropPairSupersets(sess)) reconcilePairOrder(sess);
 // Warm-up cardio — only when the duration plan allocates warm-up time
 // (e.g. Power often skips it to preserve CNS freshness).
 // _usedCardio tracks machines already placed today (by canonical type, see cardioTypeKey)
@@ -7189,9 +7523,13 @@ var orderedExs = sess.exOrder.map(function(i){return {ex:exs[i], origIdx:i};});
     // Target = the larger of the two, counting BOTH the template set count AND any sets the
     // user has already added (so an extra set on one half pads its partner to match). Only
     // ever pads up, never truncates, so it's idempotent across re-renders.
-    var _nonSpec=function(i){return ((sess.exercises[i]&&sess.exercises[i].sets)||[]).filter(function(x){return !x.spec;}).length;};
-    var target=Math.max(exs[a].sets||0, exs[b].sets||0, _nonSpec(a), _nonSpec(b));
+    // Only the PLANNED counts are matched. A set the user added or removed on one card is
+    // that exercise's own choice and is never copied onto (or forced back by) its partner.
+    var _own=function(i){var d=sess.exercises[i];return d&&d.workSetOverride?true:false;};
+    var _planned=function(i){var d=sess.exercises[i];return d&&d.workSetOverride?(d.workSetBase||exs[i].sets||0):(exs[i].sets||0);};
+    var target=Math.max(_planned(a), _planned(b));
     [a,b].forEach(function(i){
+      if(_own(i)) return;
       if(!sess.exercises[i]) sess.exercises[i]={sets:[]};
       var arr=sess.exercises[i].sets;
       // Count current work sets (warmups live separately in exD.warmups); specialty
@@ -7209,7 +7547,25 @@ var orderedExs = sess.exOrder.map(function(i){return {ex:exs[i], origIdx:i};});
 
 applySpecialtySets(k,sess,exs,getWorkoutFocus(k),intensity);
 
+// Mid-workout cardio is placed by render position, but never between the two movements of
+// a same-machine pair: a slot that falls inside a pair waits until after its second card.
+var _pendMid=[];
+function _emitMid(mci){
+  var mc=midCards[mci]; if(!mc||_midRendered[mci]) return;
+  var mcObj=getCardioObj(sess,'mid',mci,mc,tplKey,_usedCardio);
+  if(mcObj&&_usedCardio.indexOf(mcObj.n)<0)_usedCardio.push(mcObj.n);
+  if(mcObj)_cardioBySlot['mid-'+mci]=mcObj.n;
+  html+=buildCardioBlock('mid',mcObj,getCardioState(k,'mid',mci),mci,tplKey);
+  _midRendered[mci]=true;
+}
+function _pairJoins(a,b){ var mp=a&&a.ex&&machinePairOf(a.ex.n); return !!(mp&&!mp.combined&&b&&b.ex&&b.ex.n===mp.partner); }
+function _flushMid(prevPos,nextEntry){
+  if(midCardByIndex.hasOwnProperty(prevPos)) _pendMid.push(midCardByIndex[prevPos]);
+  if(!_pendMid.length||(nextEntry&&_pairJoins(orderedExs[prevPos],nextEntry))) return;
+  _pendMid.splice(0).forEach(_emitMid);
+}
 orderedExs.forEach(function(exEntry, renderPos){
+if(renderPos>0) _flushMid(renderPos-1,exEntry);
 var ex=exEntry.ex, ei=exEntry.origIdx;
 if(!sess.exercises[ei])sess.exercises[ei]={sets:[]};
 var exD=sess.exercises[ei];
@@ -7229,6 +7585,8 @@ var suggWeight=swapWork?Number(swapWork.weight):prog.weight;
 var suggReps=swapWork?Number(swapWork.reps)||ex.reps:prog.reps||ex.reps;
 var exType=getExType(ex.n);
 var noWeight=(exType==='bodyweight');
+// The focus rep range for this card (null for a swap carrying logged work or a program lift).
+var repRange=(!noWeight&&prog.range)?prog.range:null;
 
 // Badge styling
 var badgeHtml='';
@@ -7245,8 +7603,19 @@ var lastSession=getLastExSession(ex.n);
 var suggLine='';
 var pyramidSets=[];
 if(!noWeight && suggWeight){
+if(repRange){
+  // Double progression: the range is the prescription, the aim is today's goal inside it.
+  var _aimN=Math.max(repRange[0],Number(suggReps)||repRange[0]);
+  suggLine='<div class="sugg">🎯 Target: '+toDisplayWeight(suggWeight)+' '+getWeightUnit()+' × '+repRange[0]+'–'+repRange[1]+' reps</div>'+
+    '<div class="sugg-aim" style="font-size:11px;color:var(--mu);margin-top:2px">Aim: <b style="color:var(--tx)">'+_aimN+'+ reps</b> each set · '+
+    // At the equipment's top step there is no heavier load to earn: say so.
+    loadProgressCaption(ex.n,Number(suggWeight)||0,getWorkoutFocus(k),repRange[1],
+      (exD.sets||[]).filter(isStraightWorkSet).length||Number(ex.sets)||MIN_WORK_SETS,_aimN)+
+    ' · 1–3 reps in reserve</div>';
+}else{
 var progressHint=lastSession&&lastSession.allCompleted&&prog.badge!=='prog'?' · meet every work-set target at the same load to progress':'';
 suggLine='<div class="sugg">🎯 Target: '+toDisplayWeight(suggWeight)+' '+getWeightUnit()+' × '+suggReps+' reps'+progressHint+'</div>';
+}
 }
 // Strength-program override: when a program is active, its main lifts render with the
 // program's ramped per-set weights/reps (takes precedence over focus pyramiding/targets).
@@ -7292,24 +7661,33 @@ var _cardAddedMode=(!noWeight&&getBaseWeight(ex.n)>0&&getWeightEntryMode(ex.n)==
 var _cardBase=_cardAddedMode?getBaseWeight(ex.n):0;
 var sH='<div class="sgrid" style="grid-template-columns:20px 50px 1fr 1fr 55px 28px"><div class="sh">#</div><div class="sh">TYPE</div><div class="sh">'+(isLevelExercise(ex.n)?'LEVEL':_cardAddedMode?'+'+getWeightUnit().toUpperCase():getWeightUnit().toUpperCase())+'</div><div class="sh">'+(isTimedHold(ex.n)?(isUnilateralExercise(ex.n)?'SEC / SIDE':'SEC'):isUnilateralExercise(ex.n)?'REPS / SIDE':'REPS')+'</div><div class="sh">PREV</div><div class="sh">✓</div>';
 // Warmup rows
+var _wuNum=0;
 warmups.forEach(function(wu,wi){
+if(wu.removed) return;
+_wuNum++;
 var wuDone=wu.done;
 var _wuShown=_cardAddedMode?Math.max(0,wu.weight-_cardBase):wu.weight;
-sH+='<div class="snum" style="color:#94a3b8">'+(wi+1)+'</div>'+
+sH+='<div class="snum" style="color:#94a3b8">'+_wuNum+'</div>'+
 '<div onclick="openSetTypeInfo(\'wu\')" style="cursor:pointer"><select class="stype wu" disabled style="pointer-events:none"><option>Warm-Up</option></select></div>'+
 '<input class="sinp" type="number" inputmode="decimal" min="0" step="any" aria-label="Warm-up '+(wi+1)+' weight" value="'+toDisplayWeight(_wuShown)+'" title="'+toDisplayWeight(wu.weight)+' '+getWeightUnit()+' total" oninput="updateWarmupWeight('+ei+','+wi+',this)">'+
-'<input class="sinp" type="number" value="'+escapeHtml(wu.reps)+'" style="opacity:.55" readonly>'+
+'<input class="sinp" type="number" inputmode="numeric" min="1" aria-label="Reps for warm-up '+_wuNum+'" value="'+escapeHtml(wu.reps)+'" oninput="updateWarmupReps('+ei+','+wi+',this)">'+
 '<div class="sprev" style="color:#94a3b8">'+escapeHtml(wu.label)+'</div>'+
-'<button class="sdone '+(wuDone?'chk':'')+' wu-check" onclick="toggleWarmup('+ei+','+wi+',this)" style="width:26px;height:26px;border-radius:50%;border:2px solid '+(wuDone?'var(--gr)':'#334155')+';background:'+(wuDone?'var(--gr)':'none')+';cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;color:'+(wuDone?'#fff':'transparent')+'">✓</button>';
+'<button class="sdone '+(wuDone?'chk':'')+' wu-check" onclick="toggleWarmup('+ei+','+wi+',this)" style="width:26px;height:26px;border-radius:50%;border:2px solid '+(wuDone?'var(--gr)':'#334155')+';background:'+(wuDone?'var(--gr)':'none')+';cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;color:'+(wuDone?'#fff':'transparent')+'">✓</button>'+
+(wuDone?'':'<div style="grid-column:1/-1;padding:2px 4px 4px"><button onclick="removeWarmup('+ei+','+wi+')" style="font-size:10px;padding:3px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.3);background:rgba(148,163,184,.06);color:#94a3b8;cursor:pointer">&#x2715; Remove warm-up</button></div>');
 });
 while(exD.sets.filter(isStraightWorkSet).length<(ex.carried?0:ex.sets)){
   var specialty=exD.sets.findIndex(function(set){return set.spec;});
   exD.sets.splice(specialty<0?exD.sets.length:specialty,0,{weight:'',reps:'',done:false});
 }
 var _setCount=exD.sets.length;
+// One "Remove set" button per card, on the last work set not yet logged.
+var _lastOpenWork=-1;
+exD.sets.forEach(function(x,xi){ if(isStraightWorkSet(x)&&!x.done) _lastOpenWork=xi; });
 for(var s=0;s<_setCount;s++){
 var set=exD.sets[s];
 if(isStraightWorkSet(set)&&!set.done&&(!set.repsEdited||!set.targetReps)&&(!ex.replaces||!set.targetReps)) set.targetReps=(pyramidSets[s]&&pyramidSets[s].r)||suggReps;
+// The range's top rides on each open work set: only reaching it on every set adds load.
+if(isStraightWorkSet(set)&&!set.done){ if(repRange&&!pyramidSets[s]) set.repTop=repRange[1]; else delete set.repTop; }
 // The slot role travels with each set, so work logged as a lead lift stays lead work
 // through a live re-plan that moves the exercise to a supporting slot.
 if(isStraightWorkSet(set)&&!set.done) set.lead=_isLeadSlot(ex);
@@ -7436,7 +7814,7 @@ if(S.prefs&&S.prefs.plateDisplay&&!noWeight&&isPlateLoaded(ex.n)&&set.weight&&pa
   }
 }
 // Remove row for user-added sets beyond template count (skip ds  --  they have their own remove)
-if(s>=ex.sets&&!set.done&&setType!=='ds'){
+if(!set.done&&setType!=='ds'&&!ex.carried&&(!isStraightWorkSet(set)||s===_lastOpenWork)){
   sH+='<div style="grid-column:1/-1;padding:2px 4px 4px;display:flex;align-items:center;gap:8px">';
   sH+='<button onclick="removeExtraSet('+ei+','+s+')" style="font-size:10px;padding:3px 8px;border-radius:6px;border:1px solid rgba(148,163,184,.3);background:rgba(148,163,184,.06);color:#94a3b8;cursor:pointer">&#x2715; Remove set</button>';
   sH+='</div>';
@@ -7482,7 +7860,7 @@ html+='<div id="exCard_'+ei+'" class="exrow '+(isSwapped?'swapped':'')+'" data-e
 '<div class="ex-drag-handle" title="Drag to reorder">⠿</div>'+
 '<div style="min-width:0;flex:1">'+
 '<div class="exname">'+escapeHtml(ex.n)+(isSwapped?' <span class="badge bp" style="margin-left:5px">SWAPPED</span>':'')+(ex.carried?' <span class="badge" style="margin-left:5px;background:rgba(148,163,184,.12);color:#94a3b8;border:1px solid rgba(148,163,184,.3)">DONE · EARLIER PLAN</span>':'')+(ex.added?' <span class="badge" style="margin-left:5px;background:rgba(34,211,238,.1);color:#22d3ee;border:1px solid rgba(34,211,238,.3)">ADDED</span>':'')+badgeHtml+'</div>'+(getStrengthNote(ex.n)?'<div style="font-size:10px;color:#f97316;padding:2px 0 0;line-height:1.4">⚠️ '+escapeHtml(getStrengthNote(ex.n))+'</div>':'')+
-'<div class="extgt">'+(ex.replaces&&ex.main?'Main lift · ':'')+escapeHtml(ex.t)+' · '+escapeHtml(ex.sets)+'×'+suggReps+(isUnilateralPulldown(ex.n)?' / side':'')+' · Rest '+escapeHtml(ex.rest)+'s'+(function(){try{var _r=workSetRange(ex,getWorkoutFocus(k));return ' · <span title="Work sets allowed for this exercise and focus">'+_r[0]+'–'+_r[1]+' sets</span>';}catch(e){return '';}})()+'</div>'+
+'<div class="extgt">'+(ex.replaces&&ex.main?'Main lift · ':'')+escapeHtml(ex.t)+' · '+escapeHtml(ex.sets)+'×'+(repRange?repRange[0]+'–'+repRange[1]:suggReps)+(isUnilateralPulldown(ex.n)?' / side':'')+' · Rest '+escapeHtml(ex.rest)+'s'+(function(){try{var _r=workSetRange(ex,getWorkoutFocus(k));return ' · <span title="Work sets allowed for this exercise and focus">'+_r[0]+'–'+_r[1]+' sets</span>';}catch(e){return '';}})()+'</div>'+
 _baseWeightChip(ei,ex)+
 (!noWeight&&getBaseWeight(ex.n)===0?'<button class="btn btn-g bsm" onclick="editExerciseLoading('+ei+')">Load increments / limit</button>':'')+
 (isAssistanceExercise(ex.n)?'<div class="sugg">Log assistance weight. Meeting the work targets may lower the assistance. A smaller number is harder.</div>':'')+
@@ -7505,18 +7883,9 @@ sH+'<div class="ex-note-row"><input type="text" class="ex-note-inp" placeholder=
 }).join('')+
 '</div>'+   // close #addSetPicker
 '</div>';   // close #exCard (was previously unclosed → caused cards to nest inside each other)
-// Inject mid-workout cardio based on render position (not original index)
-if(midCardByIndex.hasOwnProperty(renderPos)){
-  var mci=midCardByIndex[renderPos];
-  var mc=midCards[mci];
-  var mcObj=getCardioObj(sess,'mid',mci,mc,tplKey,_usedCardio);
-if(mcObj&&_usedCardio.indexOf(mcObj.n)<0)_usedCardio.push(mcObj.n);
-if(mcObj)_cardioBySlot['mid-'+mci]=mcObj.n;
-  var mcState=getCardioState(k,'mid',mci);
-  html+=buildCardioBlock('mid',mcObj,mcState,mci,tplKey);
-  _midRendered[mci]=true;
-}
+// Mid-workout cardio after this card is emitted at the start of the next one (or below).
 }); // end orderedExs.forEach
+if(orderedExs.length) _flushMid(orderedExs.length-1,null);
 // A mid-workout block that is done or under way but has no slot in the current plan
 // (e.g. Standard → Quick, which has no mid circuits) stays on screen so it can be
 // paused, stopped or finished; it was kept by the re-plan, so it must stay visible.
@@ -7715,7 +8084,7 @@ function toggleSet(ei,si,btn){
   set.done=!set.done;
   btn.classList.toggle('chk');
   // Record start time on first set tap (only sets it once)
-  if(set.done) ensureStartTime(k);
+  if(set.done){ ensureStartTime(k); autoStartWorkoutTimer(k); }
   saveS(); updateStats();
   if(set.done){
     var exs=getRenderedExList(k);
@@ -7814,7 +8183,7 @@ function checkOverloadAlert(ei, k, gym, exs){
   // Use the same completed work targets as the saved summary and next session.
   var ex=exs&&exs[ei];
   var summary=ex&&summarizeWorkSets(workSets,getWorkoutFocus(k),ex.n,ex.sets,ex.reps);
-  if(!summary||!summary.ceilingHit||!summary.weight||nextProgressionWeight(ex.n,summary.weight,getWorkoutFocus(k),summary.easy)<=summary.weight) return;
+  if(!summary||!summary.ceilingHit||!summary.weight||earnedNextWeight(ex.n,Object.assign({targetReps:ex.reps},summary),getWorkoutFocus(k))<=summary.weight) return;
 
   // Fire  --  slight delay so it doesn't clash with "Set logged" toast
   var exName = (exs&&exs[ei]) ? exs[ei].n : 'this exercise';
@@ -7852,6 +8221,26 @@ function updateWarmupWeight(ei,wi,input){
   input.title=toDisplayWeight(warmup.weight)+' '+getWeightUnit()+' total';
   saveS();
 }
+function updateWarmupReps(ei,wi,input){
+  var sess=GS(dKey(vDate)), data=sess&&sess.exercises[ei];
+  var warmup=data&&(data.warmupPlan||[])[wi];
+  if(!warmup) return;
+  if(input.value===''){ delete warmup.manualReps; saveS(); return; }
+  var r=Math.max(1,Math.min(100,Math.floor(Number(input.value)||0)));
+  warmup.reps=r; warmup.manualReps=r;
+  saveS();
+}
+// Removing a warm-up affects this exercise on this day only; the row is kept as
+// 'removed' so the suggested ramp does not bring it back on the next render.
+function removeWarmup(ei,wi){
+  var k=dKey(vDate), sess=GS(k), data=sess&&sess.exercises[ei];
+  var warmup=data&&(data.warmupPlan||[])[wi];
+  if(!warmup) return;
+  if(warmup.done){ showToast('Cannot remove a completed warm-up'); return; }
+  warmup.removed=true;
+  saveS(); buildTodayWorkout();
+  showToast('Warm-up removed');
+}
 function toggleWarmup(ei,wi,btn){
   var sess=GS(dKey(vDate)), data=sess&&sess.exercises[ei];
   var warmup=data&&(data.warmupPlan||[])[wi];
@@ -7861,6 +8250,7 @@ function toggleWarmup(ei,wi,btn){
   btn.style.background=warmup.done?'var(--gr)':'none';
   btn.style.borderColor=warmup.done?'var(--gr)':'#334155';
   btn.style.color=warmup.done?'#fff':'transparent';
+  if(warmup.done) autoStartWorkoutTimer(dKey(vDate));
   saveS(); updateStats();
   if(warmup.done) showToast('✓ Warmup done');
 }
@@ -7931,6 +8321,7 @@ function setIntensity(lvl){
   gym.userUnlinkedSupersets=false; // Reset opt-out so auto-seed re-evaluates
   gym.cardioBlocks={}; // Clear stale cardio block state from previous intensity
   gym.exOrder=null;   // Exercise order rebuilt by buildGym for new exercise count
+  clearSwapState(gym);
   // Clear this day's exercise swaps: swaps are keyed by list index, but changing
   // intensity re-selects a different exercise set, so old indices no longer align
   // (a stale swap could land on the wrong slot and duplicate a movement).
@@ -9007,6 +9398,10 @@ function matchesExerciseChoice(ex,q){
 function openSwap(idx,name){
   var gym=getActiveGym(), g=getMG(name), stations=exerciseStations(name,gym.equipment);
   var used=new Set((getRenderedExList(dKey(vDate))||[]).filter(function(_,i){return i!==idx;}).map(function(ex){return ex.n;}));
+  // A legacy combined card on another slot holds its station: neither mode is offered (Codex R10-1).
+  SAME_MACHINE_PAIRS.forEach(function(p){
+    if(p.combined.some(function(n){return used.has(n);})) p.modes.forEach(function(n){used.add(n);});
+  });
   var list=allLibraryExercises().filter(function(e){
     if(e.n===name||e.cat==='cardio'||used.has(e.n)) return false;
     var candidateStations=exerciseStations(e.n,gym.equipment);
@@ -9093,7 +9488,13 @@ function renderExerciseLibrary(){
   var availOnly=!!((el('exLibAvailOnly')||{}).checked);
   var gym=_exLibGymEquipment();
   var k=dKey(vDate), used={};
-  if(_exLib.mode==='add'){ (getRenderedExList(k)||[]).forEach(function(e){ if(e&&e.n) used[e.n]=1; }); }
+  if(_exLib.mode==='add'){ (getRenderedExList(k)||[]).forEach(function(e){ if(e&&e.n) used[e.n]=1; });
+    // A machine is in the workout whether it shows as its combined card or as both modes.
+    SAME_MACHINE_PAIRS.forEach(function(p){
+      if(p.combined.some(function(n){return used[n];})) p.modes.forEach(function(n){used[n]=1;});
+      if(p.modes.every(function(n){return used[n];})) p.combined.forEach(function(n){used[n]=1;});
+    });
+  }
   var equipment=Array.from(new Set(EQUIPMENT_CATALOGUE.flatMap(function(section){
     return section.items.filter(function(item){return _exLib.mode!=='add'||equipmentCategory(item.n,section.id)!=='cardio';}).map(function(item){return item.n;});
   }).concat(gym.equipment.filter(function(name){
@@ -9163,19 +9564,43 @@ function addExerciseToToday(name){
   if(!S.sessions[k]) S.sessions[k]={};
   var g=S.sessions[k][key]; if(!g){showToast('Open today\'s workout first');return;}
   if(!isLiveSession(k)&&key==='gym'){showToast('This workout is saved — add exercises to a current workout');return;}
+  // A combined machine listing is its two movements (Codex R6-1): add the missing one, whose
+  // partner then joins it, never a third card for the same machine.
+  var _cmp=key==='gym'&&machinePairOf(name);
+  if(_cmp&&_cmp.combined){
+    var _have=(getRenderedExList(k)||[]).map(function(e){return e.n;});
+    if(_cmp.pair.modes.every(function(m){return _have.indexOf(m)>=0;})){showToast('That machine is already in this workout');return;}
+    var _eq=_exLibGymEquipment().equipment;
+    var _miss=_cmp.pair.modes.filter(function(m){return _have.indexOf(m)<0&&isExerciseAvailable(m,_eq);});
+    if(!_miss.length){showToast(name+' needs equipment this gym doesn\'t have');return;}
+    name=_miss[0];
+  }
   if((getRenderedExList(k)||[]).some(function(e){return e.n===name;})){showToast('Already in this workout');return;}
+  // A legacy combined card already holds this machine (Codex R9-1): leave it and its log.
+  if(_cmp&&!_cmp.combined&&(getRenderedExList(k)||[]).some(function(e){return _cmp.pair.combined.indexOf(e.n)>=0;})){
+    showToast('That machine is already in this workout');return;
+  }
+  if(key==='gym'){ var _rs=_reservedFor(g,k,name); if(_rs){ showToast('Reset the swap that replaced '+_rs+' first');return; } }
   if(!isExerciseAvailable(name,_exLibGymEquipment().equipment)){showToast(name+' needs equipment this gym doesn\'t have');return;}
   var meta=allLibraryExercises().find(function(e){return e.n===name;})||{n:name,t:''};
   if(!g.addedEx) g.addedEx=[];
   if(!g.addedEx.some(function(e){return e.n===name;})) g.addedEx.push({n:name,t:meta.t||''});
-  // A started workout keeps its list as-is, so append directly as well.
-  if(g.exList&&g.exList.length&&sessionHasActivity(g)){
+  function _append(gs){
     var focus=key==='home'?getHomeFocus():getWorkoutFocus(k);
-    var ex=prescriptionForFocus({n:name,t:meta.t||'',sets:MIN_WORK_SETS,reps:10,rest:75,p:3},focus,(g.intensity==='quick'&&key!=='home'));
-    ex.sets=_focusSetCount(ex,g.intensity||'standard',focus);
-    g.exList.push({n:ex.n,t:ex.t,sets:ex.sets,reps:ex.reps,rest:ex.rest,p:ex.p,added:true});
+    var ex=prescriptionForFocus({n:name,t:meta.t||'',sets:MIN_WORK_SETS,reps:10,rest:75,p:3},focus,(gs.intensity==='quick'&&key!=='home'));
+    ex.sets=_focusSetCount(ex,gs.intensity||'standard',focus);
+    gs.exList.push({n:ex.n,t:ex.t,sets:ex.sets,reps:ex.reps,rest:ex.rest,p:ex.p,added:true});
   }
-  saveS(); buildTodayWorkout(); renderExerciseLibrary();
+  // A started workout keeps its list as-is, so append directly as well.
+  if(g.exList&&g.exList.length&&sessionHasActivity(g)) _append(g);
+  saveS(); buildTodayWorkout();
+  // A list kept as-is for any other reason (a pending swap, Codex R7-3) didn't pick up
+  // addedEx either: append so the add always shows.
+  var _g2=S.sessions[k]&&S.sessions[k][key];
+  if(_g2&&_g2.exList&&_g2.exList.length&&!(getRenderedExList(k)||[]).some(function(e){return e.n===name;})){
+    _append(_g2); saveS(); buildTodayWorkout();
+  }
+  renderExerciseLibrary();
   showToast('➕ Added '+name);
 }
 
@@ -9272,8 +9697,14 @@ function swapPrescription(current,data,name,target,k){
     workCount=_focusSetCount(_dest,_int,focus);
     reps=Array(workCount).fill(_p.reps); restOverride=_p.rest;
   }
+  // The generated aim follows the replacement's own rep range (reps typed on the source
+  // are its log, not a target for a different movement).
+  if(!timed&&repRangeApplies(name)){
+    var _rr=exerciseProgressionRule(name,focus,{n:name,lead:isMainStrengthMovement(name)&&_isLeadSlot(current)});
+    if(_rr&&_rr.ceil>_rr.floor) reps=reps.map(function(r){return Math.max(_rr.floor,Math.min(_rr.ceil,Number(r)||_rr.floor));});
+  }
   var repsAvg=reps.reduce(function(sum,r){return sum+r;},0)/workCount;
-  var inheritedRamp=(data.warmupPlan||[]).map(function(w){return {reps:w.reps,pct:w.pct};});
+  var inheritedRamp=activeWarmups(data.warmupPlan).map(function(w){return {reps:w.reps,pct:w.pct};});
   (data.sets||[]).filter(function(set){return set.type==='wu';}).forEach(function(set,i){
     var meta=FOCUS_META[focus];
     inheritedRamp.push({reps:Number(set.reps)||meta.wuReps[0],pct:i===0?0.4:meta.wuPct2});
@@ -9298,6 +9729,18 @@ function swapPrescription(current,data,name,target,k){
 }
 function doSwap(idx,name,target){
   var k=dKey(vDate), gym=GS(k), rendered=getRenderedExList(k)||[];
+  // A combined listing is two movements: swap to the first one available; its partner follows.
+  var _cmp=!isHomeMode(k)&&machinePairOf(name);
+  // A legacy combined card on another slot holds the station (Codex R10-1).
+  if(_cmp&&rendered.some(function(e,i){return i!==idx&&_cmp.pair.combined.indexOf(e.n)>=0;})){
+    showToast('That machine is already in this workout');return;
+  }
+  if(_cmp&&_cmp.combined){
+    var _mode=_cmp.pair.modes.find(function(m){return isExerciseAvailable(m,getActiveGym().equipment)&&!rendered.some(function(e,i){return i!==idx&&e.n===m;});});
+    // Both movements are already in the workout: the combined listing adds nothing.
+    if(!_mode){ showToast('Both movements of that machine are already in this workout'); return; }
+    name=_mode; target=_libTarget(_mode)||target;
+  }
   var current=rendered[idx];
   if(!current||!gym||current.n===name) return;
   var data=gym.exercises[idx]||{sets:[]};
@@ -9305,29 +9748,191 @@ function doSwap(idx,name,target){
   if(!isExerciseAvailable(name,getActiveGym().equipment)||!isExerciseUserEnabled(name)||rendered.some(function(e,i){return i!==idx&&e.n===name;})){
     showToast('Choose an available exercise outside this workout');return;
   }
+  // Same-machine pairs move together (athlete's choice, December 2026): swapping one
+  // movement out also swaps its partner to another exercise for the partner's muscle.
+  var _src=!isHomeMode(k)&&isLiveSession(k)&&machinePairOf(current.n), _dstP=machinePairOf(name), _pi=-1, _pDest=null;
+  // A slot inside an undoable pair swap only takes plain swaps: another pair change on it
+  // would leave the first one half-undoable (Codex R3-3).
+  if(isLiveSession(k)&&_inPairSwap(gym,idx)&&(_src||_dstP)){
+    showToast('Reset the earlier machine swap first');return;
+  }
+  var _rsv=_reservedFor(gym,k,name,idx);
+  if(_rsv){ showToast('Reset the swap that replaced '+_rsv+' first');return; }
+  if(_src&&!_src.combined&&!(_dstP&&_dstP.pair===_src.pair)){
+    _pi=rendered.findIndex(function(e,i){return i!==idx&&e.n===_src.partner;});
+    var _pd=_pi>=0?(gym.exercises[_pi]||{sets:[]}):null;
+    // Logged work on the partner blocks the swap even when that card was skipped (R3-4).
+    if(_pd&&_slotLogged(_pd)){
+      showToast(_src.partner+' shares this machine and is already logged. Keep both, or skip this one.');return;
+    }
+    if(_pd&&_inPairSwap(gym,_pi)){ showToast('Reset the earlier machine swap first');return; }
+    if(_pd){
+      // Never a name an earlier reset will bring back (Codex R5-1).
+      _pDest=pairPartnerReplacement(_src.partner,rendered.map(function(e){return e.n;}).concat([name],reservedSwapNames(gym,k)));
+      if(!_pDest){ showToast('No other '+pairMovementLabel(_src.partner)+' exercise is available. Skip both instead.'); return; }
+    }
+  }
+  _swapSlot(k,gym,idx,current,data,name,target);
+  if(_pDest){
+    _swapSlot(k,gym,_pi,rendered[_pi],gym.exercises[_pi]||{sets:[]},_pDest.n,_pDest.t||'');
+    if(!gym.swapLinked) gym.swapLinked={};
+    gym.swapLinked[idx]=_pi; gym.swapLinked[_pi]=idx;
+  }
+  if(isLiveSession(k)){
+    var _added=ensurePairPartnersInSession(k,gym);
+    if(_added.length){ if(!gym.swapPairAdded) gym.swapPairAdded={}; gym.swapPairAdded[idx]=(gym.swapPairAdded[idx]||[]).concat(_added); }
+  }
+  saveS();
+  closeModal('swapModal');
+  buildTodayWorkout();
+  showToast('🔄 Swapped to '+name+(_pDest?' · '+_src.partner+' → '+_pDest.n+' (same machine)':''));
+}
+// Another exercise for a pair movement's own muscle, off that machine, not already planned.
+// Each pair movement's own job, so a replacement trains the same thing (Codex R3-5):
+// a chest fly, a rear-delt movement, an adductor, an abductor.
+// Matched against the exercise NAME only (the movement it is), never its muscle text: a
+// row lists the rear delts and a sumo squat the adductors, but neither is that movement.
+var PAIR_MOVEMENT_MATCH={
+  // W/T/Y/I-flies are upper-back work. "Bench Press Angle" names a cable angle, not a press,
+  // so pressing is judged on the name outside its parentheses (notBase).
+  'Pec Deck / Fly Machine':{label:'chest fly',re:/\b(?:fly|flye|flyes|flys|crossover)\b/i,not:/rear|reverse|\b[wtyi][- ]fl(?:y|ies)\b/i,notBase:/press|row/i},
+  'Pec Fly / Rear Delt (Rear)':{label:'rear-delt',re:/rear[- ]?delt|reverse (?:pec |cable |dumbbell )?fly|face pull/i,not:/row|press|squat|deadlift/i},
+  'Seated Hip Adduction Machine':{label:'hip adductor',re:/adduct|copenhagen/i,not:/abduct|squat|lunge|deadlift/i},
+  'Seated Hip Abduction Machine':{label:'hip abductor',re:/abduct|clamshell|band(?:ed)? (?:lateral )?walk|lateral (?:band )?walk|monster walk|fire hydrant|side[- ]lying (?:hip|leg) raise/i,not:/adduct|squat|lunge|deadlift/i}
+};
+function isPairSubstitute(mode,name){
+  var m=PAIR_MOVEMENT_MATCH[mode];
+  var base=String(name||'').replace(/\([^)]*\)/g,' ');
+  return !!(m&&name&&!machinePairOf(name)&&m.re.test(name)&&!(m.not&&m.not.test(name))&&!(m.notBase&&m.notBase.test(base)));
+}
+function pairMovementLabel(name){ return (PAIR_MOVEMENT_MATCH[name]||{}).label||name; }
+function pairPartnerReplacement(partner,usedNames){
+  var gym=getActiveGym(), busy=exerciseStations(partner,gym.equipment), m=PAIR_MOVEMENT_MATCH[partner];
+  if(!m) return null;
+  var c=allLibraryExercises().filter(function(e){
+    if(e.cat==='cardio'||usedNames.indexOf(e.n)>=0||!isPairSubstitute(partner,e.n)) return false;
+    if(exerciseStations(e.n,gym.equipment).some(function(s){return busy.indexOf(s)>=0;})) return false;
+    return isExerciseAvailable(e.n,gym.equipment)&&isExerciseUserEnabled(e.n);
+  });
+  c.sort(function(a,b){return gymEquipmentTier(a.n)-gymEquipmentTier(b.n);});
+  return c[0]||null;
+}
+// Replace one slot in place (index-keyed data stays where it is).
+function _swapSlot(k,gym,idx,current,data,name,target){
   if(!gym.swapOriginals) gym.swapOriginals={};
   if(!gym.swapOriginals[idx]) gym.swapOriginals[idx]=Object.assign({},current);
   if(!gym.swapOriginalData) gym.swapOriginalData={};
   if(!gym.swapOriginalData[idx]) gym.swapOriginalData[idx]=data;
   var swap=swapPrescription(current,data,name,target,k);
+  // A set count the athlete edited stays an edit on the replacement, measured against the
+  // slot's planned count, so a superset partner is never padded up to it (Codex F5).
+  // The replacement takes the edited count itself (1–10), not the engine's minimum.
+  if(data.workSetOverride){
+    var _base=data.workSetBase||MIN_WORK_SETS, _ov=Math.max(USER_MIN_WORK_SETS,Math.min(USER_MAX_WORK_SETS,data.workSetOverride));
+    var _ws=swap.data.sets;
+    while(_ws.length>_ov) _ws.pop();
+    while(_ws.length<_ov) _ws.push(Object.assign({},_ws[_ws.length-1]));
+    swap.exercise.sets=_ov;
+    if(_ov!==_base){ swap.data.workSetOverride=_ov; swap.data.workSetBase=_base; }
+  }
+  // A pair movement never sits in a superset: a link on this slot is cleared.
+  if(machinePairOf(name)&&gym.supersets&&gym.supersets[idx]!=null){
+    var _lk=gym.supersets[idx]; delete gym.supersets[idx]; if(gym.supersets[_lk]===idx) delete gym.supersets[_lk];
+    gym.activeSuperset=undefined;
+  }
   if(gym.exList) gym.exList[idx]=swap.exercise;
   S.swaps[swapKeyOf(k,idx)]=swap.exercise;
   gym.exercises[idx]=swap.data;
-  saveS();
-  closeModal('swapModal');
-  buildTodayWorkout();
-  showToast('🔄 Swapped to '+name);
+}
+// Undoing a swap takes back a partner that swap added, unless it has been worked on or the
+// restored exercise is itself its pair. The last list entry is removed outright; one with
+// later entries after it is marked skipped so no index-keyed data moves.
+function dropSwapPartners(k,g,idx){
+  var list=(g.swapPairAdded&&g.swapPairAdded[idx])||[]; if(!list.length) return;
+  delete g.swapPairAdded[idx];
+  list.slice().sort(function(a,b){return b-a;}).forEach(function(pi){
+    var pe=g.exList&&g.exList[pi], d=g.exercises&&g.exercises[pi];
+    if(!pe||pe.pairFor!==idx) return;
+    var restored=g.exList[idx], mp=restored&&machinePairOf(restored.n);
+    if(mp&&!mp.combined&&mp.partner===pe.n) return;
+    if(d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(s){return s.done;}))) return;
+    if(pi===g.exList.length-1&&!S.swaps[swapKeyOf(k,pi)]){
+      g.exList.pop(); delete g.exercises[pi]; if(g.exNotes) delete g.exNotes[pi];
+      if(Array.isArray(g.exOrder)) g.exOrder=g.exOrder.filter(function(x){return x!==pi;});
+      if(g.supersets&&g.supersets[pi]!=null){ delete g.supersets[g.supersets[pi]]; delete g.supersets[pi]; }
+    } else {
+      if(!g.exercises[pi]) g.exercises[pi]={sets:[]};
+      g.exercises[pi].skipped=true;
+    }
+  });
+}
+// Swap records are keyed by list index: a replaced plan takes all of them with it.
+function clearSwapState(g){ if(!g) return; g.swapOriginals={}; g.swapOriginalData={}; g.swapLinked={}; g.swapPairAdded={}; }
+// Is this slot part of a machine-pair swap that can still be undone?
+function _inPairSwap(g,i){
+  if(!g) return false;
+  if(g.swapLinked&&g.swapLinked[i]!=null) return true;
+  return Object.keys(g.swapPairAdded||{}).some(function(a){ return (g.swapPairAdded[a]||[]).indexOf(i)>=0; });
+}
+// Exercises a pending swap will bring back on undo: nothing else may take those names
+// (Codex R4-1), or undo would duplicate them.
+function reservedSwapNames(g,k){
+  var out=[]; if(!g) return out;
+  Object.keys(g.swapOriginals||{}).forEach(function(i){
+    var o=g.swapOriginals[i]; if(o&&o.n&&S.swaps[swapKeyOf(k,Number(i))]) out.push(o.n);
+  });
+  return out;
+}
+function _reservedFor(g,k,name,ownIdx){
+  var own=ownIdx!=null&&g&&g.swapOriginals&&g.swapOriginals[ownIdx]&&g.swapOriginals[ownIdx].n;
+  var res=reservedSwapNames(g,k).filter(function(n){return n!==own;});
+  // A combined listing stands for both modes, so either reserved mode blocks it (Codex R5-2).
+  var mp=machinePairOf(name), also=mp?(mp.combined?mp.pair.modes:[mp.partner]):[];
+  if(res.indexOf(name)>=0) return name;
+  var hit=also.find(function(n){return res.indexOf(n)>=0;}); if(hit) return hit;
+  // A combined card waiting to be restored holds both modes too (Codex R11-1).
+  if(mp&&!mp.combined){ hit=mp.pair.combined.find(function(n){return res.indexOf(n)>=0;}); if(hit) return hit; }
+  return null;
+}
+function _slotLogged(d){ return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(s){return s.done;})); }
+function _restoreSlot(k,g,idx){
+  if(g.swapOriginals&&g.swapOriginals[idx]&&g.exList){g.exList[idx]=g.swapOriginals[idx];delete g.swapOriginals[idx];}
+  delete S.swaps[swapKeyOf(k,idx)];
+  g.exercises[idx]=g.swapOriginalData&&g.swapOriginalData[idx]||{sets:[]};
+  if(g.swapOriginalData) delete g.swapOriginalData[idx];
+  dropSwapPartners(k,g,idx);
 }
 function undoSwap(idx){
   var k=dKey(vDate),g=GS(k);
   var data=g&&g.exercises[idx];
   if(!g||!S.swaps[swapKeyOf(k,idx)]) return;
-  if(hasCompletedWarmup(data)||(data&&data.sets||[]).some(function(s){return s.done;})){showToast('Keep the logged exercise.');return;}
-  if(g.swapOriginals&&g.swapOriginals[idx]&&g.exList){g.exList[idx]=g.swapOriginals[idx];delete g.swapOriginals[idx];}
-  delete S.swaps[swapKeyOf(k,idx)];
-  g.exercises[idx]=g.swapOriginalData&&g.swapOriginalData[idx]||{sets:[]};
-  if(g.swapOriginalData) delete g.swapOriginalData[idx];
-  saveS();closeModal('swapModal');buildTodayWorkout();showToast('Reset exercise');
+  if(_slotLogged(data)){showToast('Keep the logged exercise.');return;}
+  // A pair swapped together comes back together: if the other replacement has been
+  // logged, neither side changes (Codex R3-2).
+  var j=g.swapLinked&&g.swapLinked[idx], back=false;
+  if(j!=null&&S.swaps[swapKeyOf(k,j)]&&_slotLogged(g.exercises[j])){
+    showToast('Keep both: '+((g.exList[j]||{}).n||'the other replacement')+' is already logged.');return;
+  }
+  // A logged partner this swap added stays, so the swap stays too (Codex R4-2).
+  var _app=((g.swapPairAdded&&g.swapPairAdded[idx])||[]).filter(function(pi){return g.exList[pi]&&g.exList[pi].pairFor===idx;});
+  var _appLogged=_app.find(function(pi){return _slotLogged(g.exercises[pi]);});
+  if(_appLogged!=null){ showToast('Keep both: '+g.exList[_appLogged].n+' is already logged.');return; }
+  // Restoring must not duplicate an exercise another card already holds (Codex R4-1).
+  var _back=[idx].concat(j!=null&&S.swaps[swapKeyOf(k,j)]?[j]:[]), _leaving=_back.concat(_app);
+  var _clash=_back.map(function(i){return g.swapOriginals&&g.swapOriginals[i]&&g.swapOriginals[i].n;}).filter(Boolean)
+    .find(function(n){ return (g.exList||[]).some(function(e,i){
+      if(_leaving.indexOf(i)>=0||!e) return false;
+      // Same name, or the same machine: a combined card and either of its modes (Codex R11-1).
+      var mp=machinePairOf(e.n), mn=machinePairOf(n);
+      return e.n===n||!!(mp&&mp.combined&&mp.pair.modes.indexOf(n)>=0)||!!(mn&&mn.combined&&mn.pair.modes.indexOf(e.n)>=0);
+    }); });
+  if(_clash){ showToast(_clash+' is already in this workout, so this swap has to stay.');return; }
+  _restoreSlot(k,g,idx);
+  if(j!=null){
+    delete g.swapLinked[idx]; if(g.swapLinked[j]===idx) delete g.swapLinked[j];
+    if(S.swaps[swapKeyOf(k,j)]){ _restoreSlot(k,g,j); back=true; }
+  }
+  saveS();closeModal('swapModal');buildTodayWorkout();showToast(back?'Reset both movements of the machine':'Reset exercise');
 }
 
 function checkVolAlert(k,dow){var alertEl=el('volAlert');if(!alertEl||cMode!=='gym')return;var tplKey=wkTpl(k),focus=(WTPL[tplKey]||{}).focus;var lastSame=S.history.filter(function(h){return h.type==='gym'&&h.focus===focus&&h.split===tplKey;}).slice(-1)[0];if(!lastSame){alertEl.innerHTML='';return;}var gymSess=GS(k),curr=gymSess?Object.values(gymSess.exercises||{}).reduce(function(a,ex){return a+(ex.sets||[]).filter(function(s){return s.done;}).reduce(function(b,s){return b+(parseFloat(s.weight)||0)*(parseFloat(s.reps)||0);},0);},0):0;if(!curr){alertEl.innerHTML='';return;}var diff=curr-(lastSame.volume||0);var _wuVA=getWeightUnit(),_diffD2=toDisplayWeight(Math.abs(diff));if(diff>0)alertEl.innerHTML='<div class="alert alert-up">📈 Up '+toDisplayWeight(Math.round(diff))+' '+_wuVA+' vs last '+focus+'!</div>';else if(diff<-50)alertEl.innerHTML='<div class="alert alert-dn">📉 Volume down '+Math.round(_diffD2)+' '+_wuVA+' vs last session.</div>';else alertEl.innerHTML='';}
@@ -9350,6 +9955,29 @@ function refreshDiscardBtn(){
   var k=dKey(vDate), key=(cMode==='home')?'home':'gym', g=S.sessions[k]&&S.sessions[k][key];
   var dt=getDayType(k), show=(key==='home'||dt==='gym'||dt==='both')&&cMode!=='run'&&g&&sessionHasActivity(g)&&!isSessionComplete(k,key);
   b.style.display=show?'block':'none';
+}
+// Completion = lifting sets (+ warm-ups when shown) + the cardio blocks on screen. Each
+// cardio block counts one unit per planned 5 minutes (at least one), so a 15-minute
+// finisher weighs about as much as a three-set exercise. Skipped blocks don't count.
+function workoutCompletionCounts(k){
+  var gym=GS(k)||{exercises:{}}, exs=getRenderedExList(k)||[], total=0, done=0;
+  var showWu=S.prefs?S.prefs.showWarmups!==false:true;
+  exs.forEach(function(ex,ei){
+    var exD=(gym.exercises&&gym.exercises[ei])||{sets:[]}; if(exD.skipped) return;
+    var n=Math.max(ex.sets||0,(exD.sets||[]).length);
+    for(var s=0;s<n;s++){ total++; if(exD.sets&&exD.sets[s]&&exD.sets[s].done) done++; }
+    if(showWu){ var ramp=countExerciseWarmups(exD); total+=ramp[0]; done+=ramp[1]; }
+  });
+  var slots=gym._cardioBySlot||{}, plan=gym._cardioPlan||{}, blocks=gym.cardioBlocks||{};
+  Object.keys(slots).forEach(function(key){
+    var b=blocks[key]||{}; if(b.skipped) return;
+    var mins=/^warmup/.test(key)?plan.warmupMin:/^mid/.test(key)?plan.midEachMin:plan.finisherMin;
+    // The block's own duration (entered, or the one on its card) comes first: a carried or
+    // legacy block can show minutes the current plan doesn't hold.
+    var units=Math.max(1,Math.round((Number(b.duration)||Number(b.defaultDur)||Number(mins)||5)/5));
+    total+=units; if(b.done) done+=units;
+  });
+  return {total:total,done:done};
 }
 function updateStats(){try{refreshDiscardBtn();}catch(e){}
   var k=dKey(vDate),sess=S.sessions[k]||{},sets=0,vol=0,mins=0,cals=0;
@@ -9417,16 +10045,7 @@ function updateStats(){try{refreshDiscardBtn();}catch(e){}
     if(cMode==='run'&&sess.run&&sess.run.pace){
       paceEl.textContent=sess.run.pace; if(paceLblEl)paceLblEl.textContent='Pace/mi';
     } else if((cMode==='gym'||cMode==='home')&&sess[wkKey(k)]){
-      var _exsP=getRenderedExList(k);
-      var _totP=0,_doneP=0;
-      var _showWuP=S.prefs?S.prefs.showWarmups!==false:true;
-      _exsP.forEach(function(ex,ei){
-        var exD=sess[wkKey(k)].exercises&&sess[wkKey(k)].exercises[ei]||{sets:[]};
-        if(exD.skipped) return;
-        var _nSP=Math.max(ex.sets||0,(exD.sets||[]).length);
-        for(var s=0;s<_nSP;s++){_totP++;if(exD.sets[s]&&exD.sets[s].done)_doneP++;}
-        if(_showWuP){var ramp=countExerciseWarmups(exD);_totP+=ramp[0];_doneP+=ramp[1];}
-      });
+      var _cP=workoutCompletionCounts(k), _totP=_cP.total, _doneP=_cP.done;
       paceEl.textContent=_totP>0?Math.round(_doneP/_totP*100)+'%':' -- ';
       if(paceLblEl)paceLblEl.textContent='Done';
     } else { paceEl.textContent=' -- '; if(paceLblEl)paceLblEl.textContent='Pace'; }
@@ -9447,8 +10066,7 @@ function updateStats(){try{refreshDiscardBtn();}catch(e){}
       else {_saveBtn.style.background='';_saveBtn.style.border='';_saveBtn.style.color='';}
     }
   }
-  var dtype=getDayType(k);if(((dtype==='gym'||dtype==='both')&&cMode==='gym')||cMode==='home'){var gym=sess[wkKey(k)]||{exercises:{}},exs=getRenderedExList(k);var total=0,done=0;var _showWu=S.prefs?S.prefs.showWarmups!==false:true;
-exs.forEach(function(ex,ei){var exD=gym.exercises[ei]||{sets:[]};if(exD.skipped)return;var _nSC=Math.max(ex.sets||0,(exD.sets||[]).length);for(var s=0;s<_nSC;s++){total++;if(exD.sets[s]&&exD.sets[s].done)done++;}if(_showWu){var ramp=countExerciseWarmups(exD);total+=ramp[0];done+=ramp[1];}});var pct=total>0?Math.round(done/total*100):0;el('cmpPct').textContent=pct+'%';el('cmpFill').style.width=pct+'%';}
+  var dtype=getDayType(k);if(((dtype==='gym'||dtype==='both')&&cMode==='gym')||cMode==='home'){var _cc=workoutCompletionCounts(k),total=_cc.total,done=_cc.done;var pct=total>0?Math.round(done/total*100):0;el('cmpPct').textContent=pct+'%';el('cmpFill').style.width=pct+'%';}
   updateLiveVolumeCard(k);
 }
 
@@ -9507,8 +10125,20 @@ function toggleSkipExercise(ei){
   if(!GS(k).exercises[ei]) GS(k).exercises[ei]={sets:[]};
   var exD=GS(k).exercises[ei];
   exD.skipped=!exD.skipped;
+  // Same-machine pairs are done together or not at all: the other movement follows,
+  // unless it has already been logged.
+  var _both=false;
+  if(!isHomeMode(k)&&isLiveSession(k)){
+    var _list=getRenderedExList(k)||[], _mp=_list[ei]&&machinePairOf(_list[ei].n);
+    var _pj=_mp&&!_mp.combined?_list.findIndex(function(e,i){return i!==ei&&e.n===_mp.partner;}):-1;
+    if(_pj>=0){
+      if(!GS(k).exercises[_pj]) GS(k).exercises[_pj]={sets:[]};
+      var _pd=GS(k).exercises[_pj];
+      if(!!_pd.skipped!==exD.skipped&&(!exD.skipped||!_slotLogged(_pd))){ _pd.skipped=exD.skipped; _both=true; }
+    }
+  }
   saveS(); buildTodayWorkout();
-  showToast(exD.skipped?'⊘ Exercise skipped today':'↩ Exercise restored');
+  showToast((exD.skipped?'⊘ Exercise skipped today':'↩ Exercise restored')+(_both?' · both movements of the machine':''));
 }
 // "2×45 + 1×25 /side" hint. Superseded by plateHintFor(), which uses the exercise's
 // real base weight instead of assuming a 45 lb Olympic bar; kept as a thin alias.
@@ -9565,14 +10195,14 @@ function doSaveWorkout(rating,notes){var k=dKey(vDate),dtype=getDayType(k),sess=
 // Snapshot S.pbs BEFORE the exLogs loop overwrites it  --  needed for accurate PR detection below
 var _historyWithToday=S.history;S.history=S.history.filter(function(h){return !(h.date===k&&h.type===_wt);});recomputePBs();S.history=_historyWithToday;
 var _pbsSnapshot={};Object.keys(S.pbs).forEach(function(k2){_pbsSnapshot[k2]=S.pbs[k2].vol;});
-exs.forEach(function(ex,ei){var actual=ex,exD=gym.exercises[ei]||{sets:[]},setLogs=[];if(exD.skipped)return;var _nS=(exD.sets||[]).length;for(var s=0;s<_nS;s++){var set=exD.sets[s]||{};if(set.done&&(set.type||'wk')!=='wu'){sc++;vol+=(parseFloat(set.weight)||0)*(parseFloat(set.reps)||0);}setLogs.push({weight:set.weight||'',reps:set.reps||'',done:!!set.done,type:set.type||'wk',rpe:set.rpe||'',level:set.level||'',spec:!!set.spec,weightEdited:!!set.weightEdited,repsEdited:!!set.repsEdited,targetReps:set.targetReps||undefined,lead:set.lead==null?undefined:!!set.lead});}// allDoneEx: all WORK sets done (warmup sets are informational, not required for progression)
+exs.forEach(function(ex,ei){var actual=ex,exD=gym.exercises[ei]||{sets:[]},setLogs=[];if(exD.skipped)return;var _nS=(exD.sets||[]).length;for(var s=0;s<_nS;s++){var set=exD.sets[s]||{};if(set.done&&(set.type||'wk')!=='wu'){sc++;vol+=(parseFloat(set.weight)||0)*(parseFloat(set.reps)||0);}setLogs.push({weight:set.weight||'',reps:set.reps||'',done:!!set.done,type:set.type||'wk',rpe:set.rpe||'',level:set.level||'',spec:!!set.spec,weightEdited:!!set.weightEdited,repsEdited:!!set.repsEdited,targetReps:set.targetReps||undefined,repTop:set.repTop||undefined,lead:set.lead==null?undefined:!!set.lead});}// allDoneEx: all WORK sets done (warmup sets are informational, not required for progression)
 var plannedWorkSets=Math.max(ex.sets||0,setLogs.filter(isStraightWorkSet).length);
 var targetReps=(setLogs.find(isStraightWorkSet)||{}).targetReps||ex.reps;
 var _exLead=_setsRole(setLogs); if(_exLead!==true&&_exLead!==false) _exLead=_isLeadSlot(actual);
 var workSummary=summarizeWorkSets(setLogs,gym.trainingFocus||S.weekFocus,actual.n,plannedWorkSets,targetReps,_exLead)||{allCompleted:false,ceilingHit:false,weight:0};
 exLogs.push({name:actual.n,target:actual.t,sets:setLogs,plannedWorkSets:plannedWorkSets,targetReps:targetReps,rest:actual.rest,lead:_exLead,
   setAdjustment:workSetAdjustment(actual,exD),main:!!(actual.main||_isCompSlot(actual)),replaces:actual.replaces,
-  warmups:(exD.warmupPlan||[]).map(function(w){return {weight:w.weight,reps:w.reps,done:!!w.done};}),
+  warmups:activeWarmups(exD.warmupPlan).map(function(w){return {weight:w.weight,reps:w.reps,done:!!w.done};}),
   allCompleted:workSummary.allCompleted,ceilingHit:workSummary.ceilingHit,weight:workSummary.weight,easy:workSummary.easy});setLogs.forEach(function(s,si){if(isStrengthRecordSet(s,actual.n)){var pbKey=actual.n+'_'+si,nv=(parseFloat(s.weight)||0)*(parseFloat(s.reps)||0);if(!S.pbs[pbKey]||nv>S.pbs[pbKey].vol)S.pbs[pbKey]={exercise:actual.n,weight:s.weight,reps:s.reps,vol:nv,date:k};}});});var cLogs=completedCardioBlocks(gym);mins=cLogs.reduce(function(total,c){return total+c.duration;},0);var durMins=0;
 if(_wTimerElapsed>0) durMins=Math.round(_wTimerElapsed/60000);
 else if(GS(k).startTime) durMins=Math.round((Date.now()-GS(k).startTime)/60000);
@@ -9583,10 +10213,10 @@ var newPRs=[];
 exs.forEach(function(ex,ei){var actual=ex,exD=gym.exercises[ei]||{sets:[]};if(exD.skipped)return;var _nS2=Math.max(ex.sets||0,(exD.sets||[]).length);for(var s=0;s<_nS2;s++){var set=exD.sets[s]||{};if(isStrengthRecordSet(set,actual.n)){var pbKey=actual.n+'_'+s,nv=(parseFloat(set.weight)||0)*(parseFloat(set.reps)||0);var oldVol=_pbsSnapshot[pbKey]||0;if(nv>oldVol){var already=newPRs.find(function(p){return p.exercise===actual.n;});if(!already)newPRs.push({exercise:actual.n,weight:set.weight,reps:set.reps});}}}});
 // Compute completion across planned work and visible warm-ups.
 var _saveShowWu=S.prefs?S.prefs.showWarmups!==false:true;
-var totalSets=0,doneSets=0;exs.forEach(function(ex,ei){var exD=gym.exercises[ei]||{sets:[]};if(exD.skipped)return;if(_saveShowWu){var ramp=countExerciseWarmups(exD);totalSets+=ramp[0];doneSets+=ramp[1];}var _nS3=Math.max(ex.sets||0,(exD.sets||[]).length);for(var s=0;s<_nS3;s++){totalSets++;var set=exD.sets[s]||{};if(set.done)doneSets++;}});var compPct=totalSets>0?Math.round(doneSets/totalSets*100):0;
+var _cc=workoutCompletionCounts(k),totalSets=_cc.total,doneSets=_cc.done;var compPct=totalSets>0?Math.round(doneSets/totalSets*100):0;
 var entry={id:Date.now(),date:k,type:_wt,gymId:_wt==='home'?'home':(gym.gymId||S.activeGymId),trainingFocus:gym.trainingFocus||S.weekFocus,day:vDate.toLocaleDateString('en-US',{weekday:'long'}),focus:tpl.focus,split:tplKey,intensity:it,volume:vol,sets:sc,cardioMins:mins,calories:totalCals,exercises:exLogs,cardio:cLogs,duration:durMins,rating:rating||0,notes:notes||'',prs:newPRs};S.history=S.history.filter(function(h){return!(h.date===k&&h.type===_wt);});S.history.push(entry);saved=true;
 // Store summary data for post-save screen
-var progressions=[];exLogs.forEach(function(ex){if(ex.ceilingHit&&ex.weight>0&&!getActiveProgramFor(ex.name)){var nextW=nextProgressionWeight(ex.name,ex.weight,gym.trainingFocus||getWorkoutFocus(k),ex.easy);if(nextW<=ex.weight)return;progressions.push({exercise:ex.name,lastW:ex.weight,nextW:nextW});}});window._lastSummary={type:'gym',sets:sc,volume:vol,calories:totalCals,duration:durMins,compPct:compPct,prs:newPRs,progressions:progressions,rating:rating||0,notes:notes||'',focus:tpl.focus,intensity:it,cardioMins:mins};
+var progressions=[];exLogs.forEach(function(ex){if(ex.ceilingHit&&ex.weight>0&&!getActiveProgramFor(ex.name)){var _pf=gym.trainingFocus||getWorkoutFocus(k),_ps=summarizeWorkSets(ex.sets,_pf,ex.name,ex.plannedWorkSets,ex.targetReps,ex.lead);var nextW=_ps?earnedNextWeight(ex.name,Object.assign({targetReps:ex.targetReps},_ps),_pf):ex.weight;if(nextW<=ex.weight)return;progressions.push({exercise:ex.name,lastW:ex.weight,nextW:nextW});}});window._lastSummary={type:'gym',sets:sc,volume:vol,calories:totalCals,duration:durMins,compPct:compPct,prs:newPRs,progressions:progressions,rating:rating||0,notes:notes||'',focus:tpl.focus,intensity:it,cardioMins:mins};
 }if(cMode==='run'&&(dtype==='run'||dtype==='both')){var r=sess.run;if(!r.distance&&!r.duration){showToast('Enter distance or time first');return;}var wk=Math.min(24,Math.max(1,mWeekNum(vDate))),phase=getPhase(wk),rentry={id:Date.now()+1,date:k,type:'run',runType:(_runCards&&_runCards[0]?_runCards[0].type:'EASY'),day:vDate.toLocaleDateString('en-US',{weekday:'long'}),week:wk,phase:phase.name,distance:parseFloat(r.distance)||0,duration:parseFloat(r.duration)||0,pace:r.pace||'',hr:r.hr||'',calories:parseFloat(r.calories)||0,rpe:r.rpe||'',cadence:r.cadence||'',elevation:parseFloat(r.elevation)||0,injuryTag:r.injuryTag||'',notes:r.notes||'',status:r.status||'completed',splits:r.splits||[]};S.history=S.history.filter(function(h){return!(h.date===k&&h.type==='run');});S.history.push(rentry);saved=true;
 // Store run summary data for post-save screen
 window._lastSummary={type:'run',distance:parseFloat(r.distance)||0,duration:parseFloat(r.duration)||0,pace:r.pace||'',hr:r.hr||'',calories:parseFloat(r.calories)||0,rpe:r.rpe||'',cadence:r.cadence||'',elevation:parseFloat(r.elevation)||0,notes:notes||r.notes||'',status:r.status||'completed',phase:phase.name,week:wk,rating:rating||0};}
@@ -16149,8 +16779,8 @@ function exerciseWarmupPlan(ex,data,workingWeight,focus){
   var rows=[];
   for(var i=0;i<count;i++){
     var old=previous[i], next=suggested[i];
-    if(old&&old.done){ rows.push(old); continue; }
-    if(!next&&!(old&&old.manualWeight!=null)) continue;
+    if(old&&(old.done||old.removed)){ rows.push(old); continue; }
+    if(!next&&!(old&&(old.manualWeight!=null||old.manualReps!=null))) continue;
     var row=Object.assign({},next||old);
     row.suggestedWeight=next?next.weight:old.suggestedWeight;
     row.base=base;
@@ -16160,14 +16790,16 @@ function exerciseWarmupPlan(ex,data,workingWeight,focus){
       row.manualWeight=base===old.base?old.manualWeight:base+added;
       row.weight=row.manualWeight;
     }
+    if(old&&old.manualReps!=null){ row.manualReps=old.manualReps; row.reps=old.manualReps; }
     rows.push(row);
   }
   data.warmupPlan=rows;
   delete data.warmups; // migrate legacy per-row completion flags
   return rows;
 }
+function activeWarmups(rows){ return (rows||[]).filter(function(w){return w&&!w.removed;}); }
 function countExerciseWarmups(data){
-  var rows=data.warmupPlan;
+  var rows=data.warmupPlan&&activeWarmups(data.warmupPlan);
   if(rows) return [rows.length,rows.filter(function(w){return w.done;}).length];
   var legacy=Object.values(data.warmups||{});
   return [legacy.length,legacy.filter(Boolean).length];
@@ -16347,16 +16979,16 @@ function removeExtraSet(ei, si){
   var sets=sess[wkKey(k)].exercises[ei].sets;
   if(!sets[si]) return;
   if(sets[si].done){ showToast('Cannot remove a completed set'); return; }
-  // HARD RULE: three work sets minimum, whatever the focus, intensity, weight or reps.
-  // Warm-up sets and drop-set extensions are not work sets and don't count toward it.
+  // The athlete decides the count (down to one work set; skip the exercise to drop it).
+  // Only this exercise on this day changes — nothing is copied to other cards or days.
   var workSets=sets.filter(isStraightWorkSet).length;
-  if(isStraightWorkSet(sets[si]) && workSets<=MIN_WORK_SETS){
-    showToast('⛔ '+MIN_WORK_SETS+' work sets is the minimum on every exercise');
+  if(isStraightWorkSet(sets[si]) && workSets<=USER_MIN_WORK_SETS){
+    showToast('Keep at least one work set — use ⊘ to skip the exercise');
     return;
   }
   var exData=GS(k).exercises[ei];
   if(sets[si].spec) exData.specRemoved=sets[si].type;
-  if(isStraightWorkSet(sets[si])) exData.workSetOverride=workSets-1;
+  if(isStraightWorkSet(sets[si])){ if(!exData.workSetOverride) exData.workSetBase=(getRenderedExList(k)[ei]||{}).sets; exData.workSetOverride=workSets-1; }
   sets.splice(si, 1);
   saveS();
   buildTodayWorkout();
@@ -16390,7 +17022,7 @@ var previous=set.type||'wk';
 if(previous===val) return;
 var count=sets.filter(isStraightWorkSet).length;
 var wasWork=isStraightWorkSet(set), willWork=val==='wk';
-var range=workSetRange(getRenderedExList(k)[ei]||{},getWorkoutFocus(k));
+var range=[USER_MIN_WORK_SETS,USER_MAX_WORK_SETS];
 if(wasWork&&!willWork&&count<=range[0]||willWork&&!wasWork&&count>=range[1]){
   if(sel) sel.value=previous;
   showToast('Keep '+range[0]+'–'+range[1]+' work sets');
@@ -16404,7 +17036,7 @@ if(set.spec){
   delete set.spec;
   if(!willWork){set.auto=false;set.autoR=false;}
 }
-if(wasWork!==willWork) data.workSetOverride=sets.filter(isStraightWorkSet).length;
+if(wasWork!==willWork){ if(!data.workSetOverride) data.workSetBase=(getRenderedExList(k)[ei]||{}).sets; data.workSetOverride=sets.filter(isStraightWorkSet).length; }
 saveS();
 buildTodayWorkout();
 }
@@ -18258,7 +18890,21 @@ function isWorkoutFullyComplete(k){
   return true;
 }
 
-function startWorkoutTimer(){
+// Logging the first set, warm-up or cardio of TODAY's planned workout starts the workout
+// clock automatically (user request, December 2026). Other days, saved workouts and a
+// clock that is already running or paused are left alone.
+function autoStartWorkoutTimer(k){
+  try{
+    k=k||dKey(vDate);
+    if(k!==dKey(vDate)||k!==dKey(new Date())||_wTimerActive) return false;
+    if(cMode!=='gym'&&cMode!=='home') return false;
+    var _type=isHomeMode(k)?'home':'gym';
+    if(S.history.some(function(h){return h.date===k&&h.type===_type;})) return false;
+    startWorkoutTimer(true);
+    return true;
+  }catch(e){ return false; }
+}
+function startWorkoutTimer(quiet){
   _wTimerActive=true; _wTimerPaused=false;
   _wTimerStart=Date.now()-_wTimerElapsed;
   if(_wTimerInterval) clearInterval(_wTimerInterval);
@@ -18269,7 +18915,7 @@ function startWorkoutTimer(){
   renderTimerBar();
   refreshWakeLock();
   requestTimerNotifications(true);
-  showToast('⏱️ Workout started!');
+  if(quiet!==true) showToast('⏱️ Workout started!');
 }
 
 function pauseWorkoutTimer(){
@@ -27989,9 +28635,13 @@ function dismissSmartNote(k){
 }
 
 
+// Same-machine pair movements run back to back, so neither joins a superset (Codex R6-2),
+// matching computeAutoSupersets.
+function _ssPairMember(k,i){ var e=(getRenderedExList(k)||[])[i]; return !!(e&&machinePairOf(e.n)); }
 function linkSuperset(ei,partnerEi){
   var k=dKey(vDate);
   if(!S.sessions[k]||!GS(k)) return;
+  if(_ssPairMember(k,ei)||_ssPairMember(k,partnerEi)){ showToast('Machine pairs run back to back, so they can\'t be supersetted'); return; }
   // Power focus warning  --  show confirm modal instead of linking immediately
   if(S.weekFocus==='power'){
     _pendingSupersetEi=ei; _pendingSupersetPartner=partnerEi;
@@ -28046,7 +28696,7 @@ function unlinkSuperset(ei){
   buildTodayWorkout();
   showToast('Superset unlinked');
 }
-function openLinkModal(ei){var k=dKey(vDate);var exs=getRenderedExList(k);if(!exs.length)return;var ss=GS(k)&&GS(k).supersets||{};var cp=ss[ei];var modal=el('supersetLinkModal'),body=el('supersetLinkBody'),ttl=el('supersetLinkTitle');if(!modal||!body)return;var myName=exs[ei]?exs[ei].n:'Exercise';if(ttl)ttl.textContent='Superset: '+myName;if(cp!==undefined){var pn=exs[cp]?exs[cp].n:'Exercise';body.innerHTML='<div style="text-align:center;padding:8px 0"><div style="font-size:13px;color:#e2e8f0;margin-bottom:12px">Supersetted with <strong style="color:#a78bfa">'+escapeHtml(pn)+'</strong></div><button onclick="unlinkSuperset('+ei+')" class="btn btn-d bsm bfw" style="width:100%">Unlink Superset</button></div>';}else{var opts='';exs.forEach(function(ex,li){if(li===ei||ss[li]!==undefined)return;var en=ex.n;opts+='<div onclick="linkSuperset('+ei+','+li+')" style="padding:10px 12px;border:1px solid var(--b2);border-radius:9px;margin-bottom:6px;cursor:pointer;background:var(--s2)"><div style="font-size:13px;color:#e2e8f0">'+escapeHtml(en)+'</div></div>';});var fp=getFocusParams(); var defRest=Math.round((fp.rest||60)/2);
+function openLinkModal(ei){var k=dKey(vDate);var exs=getRenderedExList(k);if(!exs.length)return;var ss=GS(k)&&GS(k).supersets||{};var cp=ss[ei];var modal=el('supersetLinkModal'),body=el('supersetLinkBody'),ttl=el('supersetLinkTitle');if(!modal||!body)return;var myName=exs[ei]?exs[ei].n:'Exercise';if(ttl)ttl.textContent='Superset: '+myName;if(cp!==undefined){var pn=exs[cp]?exs[cp].n:'Exercise';body.innerHTML='<div style="text-align:center;padding:8px 0"><div style="font-size:13px;color:#e2e8f0;margin-bottom:12px">Supersetted with <strong style="color:#a78bfa">'+escapeHtml(pn)+'</strong></div><button onclick="unlinkSuperset('+ei+')" class="btn btn-d bsm bfw" style="width:100%">Unlink Superset</button></div>';}else{var opts='';if(!_ssPairMember(k,ei))exs.forEach(function(ex,li){if(li===ei||ss[li]!==undefined||_ssPairMember(k,li))return;var en=ex.n;opts+='<div onclick="linkSuperset('+ei+','+li+')" style="padding:10px 12px;border:1px solid var(--b2);border-radius:9px;margin-bottom:6px;cursor:pointer;background:var(--s2)"><div style="font-size:13px;color:#e2e8f0">'+escapeHtml(en)+'</div></div>';});var fp=getFocusParams(); var defRest=Math.round((fp.rest||60)/2);
   var curOverride=GS(k)&&GS(k).supersetRestOverride;
   var restField='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--b1)">'+
     '<div style="font-family:\'DM Mono\',monospace;font-size:9px;color:var(--mu);letter-spacing:1px;margin-bottom:6px">SUPERSET REST (SECONDS)</div>'+
@@ -28058,7 +28708,7 @@ function openLinkModal(ei){var k=dKey(vDate);var exs=getRenderedExList(k);if(!ex
     '</div>'+
     '<div style="font-size:10px;color:var(--mu);margin-top:4px">Rest fires after each complete round</div>'+
     '</div>';
-  body.innerHTML=(opts||'<div style="color:var(--mu);text-align:center;padding:12px">No exercises available</div>')+restField;}openModal('supersetLinkModal');}
+  body.innerHTML=(opts||'<div style="color:var(--mu);text-align:center;padding:12px">'+(_ssPairMember(k,ei)?'This machine pair runs back to back, so it isn\'t supersetted':'No exercises available')+'</div>')+restField;}openModal('supersetLinkModal');}
 function updateSupersetHighlight(k){
   var gym=GS(k);
   if(!gym) return;
@@ -28188,9 +28838,8 @@ function addExtraSet(ei, typeCode){
   var exData=GS(k).exercises[ei];
   // Work sets stop at the focus/exercise maximum (MAX_SETS_BY_FOCUS).
   if((typeCode||'wk')==='wk'){
-    var _ex=(getRenderedExList(k)||[])[ei], _rng=workSetRange(_ex||{}, getWorkoutFocus(k));
     var _wk=exData.sets.filter(function(x){return (x.type||'wk')==='wk'&&!x.spec;}).length;
-    if(_wk>=_rng[1]){ showToast('⛔ '+_rng[1]+' work sets is the most for this exercise on '+((FOCUS_META[getWorkoutFocus(k)]||{}).lb||'this focus')); return; }
+    if(_wk>=USER_MAX_WORK_SETS){ showToast(USER_MAX_WORK_SETS+' work sets is the most one exercise can hold'); return; }
   }
   var newSi=exData.sets.length;
   var blank={weight:'',reps:'',type:typeCode,done:false};
@@ -28202,7 +28851,7 @@ function addExtraSet(ei, typeCode){
   var _ok=true;
   try{_ok=autoFillSetType(ei,newSi,typeCode);}catch(e){console.warn('autoFillSetType failed:',e);}
   if(_ok===false){ exData.sets.splice(newSi,1); return; }
-  if(isStraightWorkSet(blank)) exData.workSetOverride=exData.sets.filter(isStraightWorkSet).length;
+  if(isStraightWorkSet(blank)){ if(!exData.workSetOverride) exData.workSetBase=(getRenderedExList(k)[ei]||{}).sets; exData.workSetOverride=exData.sets.filter(isStraightWorkSet).length; }
   saveS(); buildTodayWorkout();
   var names={wk:'Work set',wu:'Warm-Up',ds:'Drop Set',fl:'Failure Set',rp:'Rest-Pause',cl:'Cluster'};
   showToast('Added: '+(names[typeCode]||typeCode));
@@ -30281,6 +30930,7 @@ function toggleCardioBlock(type, idx, btn){
   if(!sess.cardioBlocks[key]) sess.cardioBlocks[key]={duration:'',calories:'',metric:'',notes:'',done:false};
   sess.cardioBlocks[key].done=!sess.cardioBlocks[key].done;
   btn.classList.toggle('chk');
+  if(sess.cardioBlocks[key].done){ ensureStartTime(k); autoStartWorkoutTimer(k); }
   saveS();
   updateStats();
   if(sess.cardioBlocks[key].done) showToast('✓ Cardio done!');
@@ -30460,6 +31110,7 @@ function startCardioTimer(type, idx, durationMins){
   t.leftMs=null;
   t.running=true;
   t.day=dKey(vDate);
+  if(autoStartWorkoutTimer(t.day)) showToast('⏱️ Workout timer started');
   saveS();
   _renderCardioTimerUI(type,idx);
   _ensureCardioTicker();
@@ -30582,6 +31233,8 @@ function onExDrop(e, targetRenderPos){
   order[_dragSrcRenderPos]=tgtVal;
   order[targetRenderPos]=srcVal;
   sess.exOrder=order;
+  // A same-machine pair moves together: its other movement follows the dragged card.
+  if(isLiveSession(k)) reconcilePairOrder(sess,srcVal);
   saveS();
   buildTodayWorkout();
   showToast('Reordered ✓');
@@ -30678,9 +31331,28 @@ function repeatLastSession(){
     var sess=S.sessions[k].gym;
     if(!sess) return;
     lastSess.exercises.forEach(function(exLog){
+      // An old combined-machine entry (Codex R7-2) stands for both movements, and it doesn't
+      // say which one carried its load: reuse the pair (adding a missing movement, whose
+      // partner then joins it) and leave each movement's own prescription alone.
+      // A combined card already in this workout (one started before the update, Codex R8-1)
+      // keeps its log: it takes the old entry like any other exercise, and no modes are added.
+      var _cm=machinePairOf(exLog.name);
+      // A live combined card holds its station: a separate-mode entry is skipped (Codex R12-1).
+      if(_cm&&!_cm.combined&&sess.exList.some(function(ex){return _cm.pair.combined.indexOf(ex.n)>=0;})) return;
+      if(_cm&&_cm.combined&&sess.exList.every(function(ex){return ex.n!==exLog.name;})){
+        var _miss=_cm.pair.modes.filter(function(m){
+          return sess.exList.every(function(ex){return ex.n!==m;})&&isExerciseAvailable(m,getActiveGym().equipment)&&isExerciseUserEnabled(m)&&!_reservedFor(sess,k,m);
+        });
+        if(_miss.length){
+          var _mx=prescriptionForFocus({n:_miss[0],t:_libTarget(_miss[0]),sets:MIN_WORK_SETS,reps:12,rest:60,p:3},getWorkoutFocus(k));
+          sess.exList.push(_mx); if(!sess.addedEx) sess.addedEx=[]; sess.addedEx.push({n:_mx.n,t:_mx.t});
+        }
+        return;
+      }
       var ei=sess.exList.findIndex(function(ex){return ex.n===exLog.name;});
       if(ei<0){
         if(!isExerciseAvailable(exLog.name,getActiveGym().equipment)||!isExerciseUserEnabled(exLog.name)) return;
+        if(_reservedFor(sess,k,exLog.name)) return;
         var work=exLog.sets.filter(isStraightWorkSet), sets=Math.max(MIN_WORK_SETS,work.length);
         var focus=getWorkoutFocus(k);
         var exercise=prescriptionForFocus({n:exLog.name,t:exLog.target,sets:sets,reps:10,rest:75,p:exLog.main?1:3},focus);
@@ -30693,7 +31365,8 @@ function repeatLastSession(){
       var exD=sess.exercises[ei];
       var prior=exLog.sets.filter(function(s){return isStraightWorkSet(s)&&validCompletedSet(s);});
       var rows=exD.sets.filter(isStraightWorkSet);
-      var max=workSetRange(sess.exList[ei],getWorkoutFocus(k))[1];
+      // A set count the athlete edited for today stays: fill only the rows it left (Codex R13-1).
+      var max=exD.workSetOverride||workSetRange(sess.exList[ei],getWorkoutFocus(k))[1];
       prior.slice(0,max).forEach(function(s,si){
         var row=rows[si];
         if(!row){row={type:'wk',done:false};exD.sets.push(row);}
@@ -30757,7 +31430,7 @@ function openSplitSwitcher(){
     var overlapNote=overlapS>=3?'<span style="font-size:9px;color:var(--or)"> · ⚠ overlap</span>':overlapS>=1?'<span style="font-size:9px;color:var(--ye)"> · moderate overlap</span>':'';
     var si=SPLIT_INFO[s]||{short:(SPLIT_META[s]||{}).sb};
     var blurb=si.short||tpl.exercises.slice(0,3).map(function(e){return e.n.split(' ').slice(0,2).join(' ');}).join(' · ');
-    return '<div class="'+cls+'" onclick="confirmSplitSwitch(\''+jsArg(s)+'\')'+(isCurrent?';return':'')+'">'
+    return '<div class="'+cls+'" onclick="markSplitOptSelected(this);confirmSplitSwitch(\''+jsArg(s)+'\')'+(isCurrent?';return':'')+'">'
       +'<div class="split-opt-name" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>'+escapeHtml((info&&info.label)||SPLIT_META[s].nm)+recNote+(isCurrent?' <span style="font-size:9px;color:var(--mu)">(current)</span>':'')+'</span>'
       +'<button onclick="event.stopPropagation();openSplitInfo(\''+jsArg(s)+'\')" title="What is this split?" style="flex-shrink:0;width:26px;height:26px;border-radius:7px;border:1px solid var(--b2);background:var(--s3);color:#94a3b8;font-size:12px;cursor:pointer">ℹ️</button></div>'
       +'<div class="split-opt-sub">'+escapeHtml(blurb)+'</div>'
@@ -30772,6 +31445,13 @@ function openSplitSwitcher(){
   }
 }
 
+// The workout tapped in the switcher turns green at once (and stays green as today's
+// workout the next time the switcher opens).
+function markSplitOptSelected(opt){
+  var list=opt&&opt.closest&&opt.closest('#splitSwitcherList'); if(!list) return;
+  list.querySelectorAll('.split-opt.selected').forEach(function(o){o.classList.remove('selected');});
+  opt.classList.add('selected');
+}
 function confirmSplitSwitch(newSplit){
   var k=dKey(vDate);
   var currentSplit=getEffTpl(k);
@@ -31825,6 +32505,7 @@ function applyWorkoutTemplate(id){
   if(!GS(k)) S.sessions[k][wkKey(k)]={exercises:{},intensity:wkKey(k)==='home'?'quick':'standard'};
   var gym=GS(k);
   gym.exercises={};
+  clearSwapState(gym);
   gym.exOrder=null;
   gym.supersets={};
   gym.activeSuperset=undefined;
@@ -31867,7 +32548,7 @@ function resetToAutoWorkout(){
   if(!g||!g.exListPinned) return;
   showConfirm('Switch back to the auto-generated workout? Sets logged today will be cleared.',function(){
     g.exListPinned=false; g.fromTemplateName=null; g.exList=null;
-    g.exercises={}; g.exOrder=null; g.supersets={}; g.activeSuperset=undefined;
+    g.exercises={}; g.exOrder=null; g.supersets={}; g.activeSuperset=undefined; clearSwapState(g);
     Object.keys(S.swaps).forEach(function(sk){if(sk.indexOf(swapPrefix(k))===0) delete S.swaps[sk];});
     saveS(); buildTodayWorkout(); showToast('↩ Auto workout restored');
   });

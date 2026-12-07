@@ -1,6 +1,6 @@
 # PF Fitness Tracker — Project Context & Development Notes
 
-> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31** and **November 22 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
+> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22** and **December 6 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
 
 Context for the developer and for any future [Claude Code](https://claude.com/claude-code)
 session working on this repo. The user-facing overview lives in [`README.md`](README.md); this
@@ -55,9 +55,16 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     then `ADDON_GYM_SPLITS` (core/arms/glutes) via `renderGymSplitFamilies(renderChoice)` —
     `renderChoice(key,{label,program,recommended})`. The old single-muscle splits (chest, back,
     quads…) still exist in `WTPL` for history but are only listed while selected.
-  - `MIN_WORK_SETS` (= 3) — **hard rule**: no exercise is ever prescribed, or allowed to be
-    edited down to, fewer than three work sets. Enforced in `_focusSetCount`, in the
-    `getRenderedExList` legacy fallback, and in `removeExtraSet`.
+  - **Double progression** (December 6): loaded lifts show the focus range plus an aim; sets store `repTop`, and load rises only when every work set reaches it (`summarizeWorkSets`). Older sets without `repTop` keep the single-target rule.
+  - `MIN_WORK_SETS` (= 3) — no exercise is ever **prescribed** fewer than three work sets
+    (`_focusSetCount`, the `getRenderedExList` legacy fallback). Since December 6 the athlete
+    may **edit** any exercise to 1–10 work sets (`USER_MIN_WORK_SETS` / `USER_MAX_WORK_SETS`);
+    the edit applies to that exercise on that day only. `MAX_SETS_BY_FOCUS` below is the
+    recommended range shown on the card, no longer a limit on adding sets.
+  - `SAME_MACHINE_PAIRS` — pec fly ↔ rear-delt fly and hip adduction ↔ abduction are always
+    planned together, back to back (`enforceMachinePairs`, `ensurePairPartnersInSession`).
+    Swapping one movement swaps its partner too (`pairPartnerReplacement`, undone together via
+    `swapLinked`); skipping one skips both. Live sessions only.
   - `MAX_SETS_BY_FOCUS` / `workSetRange(ex, focus)` — the ceiling, by focus and main-lift vs
     accessory (Strength / Muscle main lifts up to 6; Tone / General /
     Endurance up to 4). Full adds a set to the main lifts of the strength and muscle focuses

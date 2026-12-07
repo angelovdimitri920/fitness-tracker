@@ -261,3 +261,134 @@ Fourteenth review round:
 
 Fifteenth review round (approved at 0398975; minor follow-up):
 - **Delete buttons for unflagged custom records.** The Equipment row shows Delete when `_isCustomRow(item)` (saved custom records without `isCustom` included), and Recovery management shows Delete for any activity stored in `S.customRestProtocols`, flagged or not. Custom exercises and accessories already decided this from the saved store.
+
+## December 6, 2026 addendum: set freedom, same-machine pairs, auto clock, progression
+
+Made at the user's request after a review of the athlete's 25 logged gym sessions (Oct 17 – Dec 5). Where it differs from the sections above, this section takes precedence.
+
+- **Set counts are the athlete's call.** The engine still prescribes at least three work sets, but on the Today card any exercise can be edited from 1 to 10 work sets (`USER_MIN_WORK_SETS` / `USER_MAX_WORK_SETS`), whatever the focus. One "Remove set" button sits on the last unlogged work set. Automatic progression still needs three or more completed straight sets, all at target.
+- **Set edits stay where they are made.** A set added or removed no longer carries into later workouts of that exercise (`latestWorkSetAdjustment` returns 0), and superset equalisation matches only the planned counts: a partner never gains or loses a set because the other half was edited.
+- **Warm-ups** can be removed (kept as `removed:true` in `warmupPlan` so the suggested ramp does not re-add them) and their reps edited (`manualReps`). Removed rows are excluded from completion, time estimates, templates and saved history.
+- **Same-machine pairs** (`SAME_MACHINE_PAIRS`): Pec Deck / Fly Machine ↔ Pec Fly / Rear Delt (Rear), and Seated Hip Adduction ↔ Seated Hip Abduction. Whenever a gym workout includes one, the other is added straight after it, whatever the session length; a listing of the whole machine (Rear Delt / Pec Fly Machine, Hip Abductor / Adductor Machine) becomes both movements. A started session or a swap appends the partner and places it next in the visual order (`ensurePairPartnersInSession`), so index-keyed data never moves. Pair members are never auto-supersetted with other exercises. Quick sessions with a pair may run past 45 minutes.
+- **The workout clock starts itself** on the first logged set, warm-up, cardio timer or cardio check-off of today's unsaved workout (`autoStartWorkoutTimer`). A clock already running or paused is left alone.
+- **Cardio counts toward completion %.** Each planned cardio block counts one unit per 5 planned minutes (at least one); skipped blocks are excluded (`workoutCompletionCounts`).
+- **Progression.** Same focus: meeting every target at one load adds weight (reps return to the floor), or one rep where no heavier step exists. Reps two or more past the target are converted to load with Epley (e.g. 150 × 10 on an 8-rep target → 160 × 8, not 155), capped at +10 % per session. After a focus switch, a session that met its targets now progresses too: the load is re-derived from e1RM for the new rep target and RIR, then stepped up (or +1 rep). A session that missed a target is still re-derived conservatively, never above last time's load.
+- **Split switcher.** The workout tapped turns green; the recommendation badge is purple.
+
+Verification: 257 browser checks pass, including new checks for each item above (pairs adjacent on every gym focus × 8 splits × 3 lengths, a swap onto a pair member, warm-up removal and reps through to saved history, the auto-start clock on today vs another day, cardio in completion, rep-surplus loading and its cap, progression across focus switches, and the green selection). The athlete's backup was also run through the old and new engines to compare every exercise's next recommendation. Service-worker shell cache advanced to v30.
+
+### December 6, 2026 (later): double progression inside the rep range
+
+Supersedes the "Progression" bullet above for loaded lifts. Previously a weight increase reset the target to the range floor (General: 8) and the next increase came as soon as every set hit that floor, so the 8–12 range was never used — it was load progression at 8 reps.
+
+- **Card.** Loaded lifts show the focus range ("150 lbs × 8–12 reps", "4×8–12") plus today's aim ("Aim: 11+ reps each set · 12 on all sets → add weight · 1–3 reps in reserve"). Rep inputs are prefilled with the aim. Bodyweight, level gear, timed holds, assisted machines and strength-program lifts keep their own targets (`repRangeApplies`).
+- **Rule.** Each open work set stores `repTop` (the range ceiling) beside `targetReps` (the aim); both are saved to history. Load goes up only when every completed straight work set reaches `repTop` at one weight (`summarizeWorkSets` → `ceilingHit`), then the aim returns to the floor. Otherwise the load holds and the aim is the weakest set + 1, kept within the range (a set at RPE ≥ 9.5 holds the aim). Reps two or more past the top still convert to extra load (capped at +10 %).
+- **History.** Sets saved before this have no `repTop` and keep the contract they were trained under: meeting the single target earned the increase. The athlete's backup therefore produces the same next weights as before (bench 160); ranges take over from the next saved session.
+- **Evidence.** Plotkin et al. 2022 (PeerJ 10:e14142): adding reps and adding load gave similar strength and hypertrophy over 8 weeks in trained lifters. Schoenfeld et al. 2021 (Sports 9:32): hypertrophy is similar across a wide load spectrum when sets are taken close to failure; heavier loads favour 1RM. ACSM 2026 Position Stand: strength favours ≥ 80 % 1RM, consistency matters most; ACSM 2009 gives 8–12 RM as the novice starting range and allows broader loading for intermediate lifters. Keeping 8–12 for General is the app's choice for a general-purpose focus, not a claim that it is optimal. The all-sets threshold, the one-session Epley surplus and the step after a focus switch are app rules: the cited research supports progressing by reps or by load, not these specific rules over alternatives.
+
+### December 6, 2026 (later): Codex review round 1 on PR #13
+
+- **Focus switch.** The conversion uses a repeatable estimate (`repeatableE1`: the weakest set at the working load), so one outlier set can't inflate the new load. A session with fewer than three completed work sets no longer replaces an earlier qualifying session as the reference (`getLastExSession(…, minSets)`).
+- **One next step.** `earnedNextWeight` drives the suggestion, the in-workout toast and the saved summary, including the rep-surplus jump. At the equipment's top step the card says "heaviest setting · keep adding reps".
+- **Ranges.**
+  - Ordinary swaps keep the range and `repTop`.
+  - A session holding any ranged set is judged against that range on every set.
+  - The aim never sits below the range floor. A lower typed rep count is that day's log, not a standing target.
+- **Pairs.**
+  - When pairs change a fresh plan's list, its index-keyed links, order and notes are remapped by name (`remapPlanMeta`). A link touching a pair movement is dropped.
+  - Set data on a combined card becomes a note on the first movement, not a load for both.
+  - A combined card beside its own movements is dropped. A swap to a combined listing becomes its movements.
+  - Separated pairs are rejoined in the visual order, on render and on drag (`reconcilePairOrder`).
+  - A movement swapped out isn't re-added, and undoing a swap takes back the partner it added (`dropSwapPartners`).
+  - Mid-workout cardio waits until after a pair.
+  - Pairs are completed only on live plans.
+- **Set edits.** A swap keeps an edited set count as an edit (`workSetBase` / `workSetOverride`), so a superset partner isn't padded.
+- **Completion.** Uses a cardio block's own minutes before the plan's.
+
+### December 6, 2026 (later): Codex review round 2 on PR #13
+
+- **Short sessions.** A short session (fewer than three sets) never displaces the earlier qualifying prescription. It can only hold a heavier load.
+- **Coarse stacks.** The +10 % surplus cap holds on coarse stacks.
+- **"Heaviest setting".** Shown only at the equipment's true maximum.
+- **Swaps.**
+  - A swap keeps an edited set count (1–10) on the replacement.
+  - The swap's rep aim follows the replacement's range.
+  - A combined listing is refused when both movements are already planned.
+  - A pair movement swapped into a linked slot clears the link.
+  - Undoing a swap reliably takes back the partner it added.
+- **Saved summary.** Its completion includes cardio.
+- **Saved workouts.** Drag keeps its old single-card behaviour.
+- **Pairs move as one (athlete's choice).** Swapping out either movement of a same-machine pair also swaps the other to an exercise for its own muscle on a different station, and undo restores both. Skipping one skips both. A swap is refused when the other movement is already logged.
+
+### December 6, 2026 (later): Codex review round 3 on PR #13
+
+- **Replacements train the same movement.** An automatic pair replacement must train the movement it replaces: a chest fly, a rear-delt movement, an adductor or an abductor. If none is available, the swap is refused and the athlete is told to skip both instead.
+- **Pair swaps undo cleanly.**
+  - A pair swap is undone only if neither replacement has logged work.
+  - A second pair change on the same slots is refused until the first is reset.
+  - Logged work on a skipped partner still blocks the swap.
+  - Replacing the plan clears all swap records.
+- **The card caption matches what can actually be earned.** It shows the normal step, a bigger step earned by 2+ extra reps on every set, a next setting that is over the 10 % limit, or the true maximum.
+
+### December 6, 2026 (later): Codex review round 4 on PR #13
+
+- **Undo can't duplicate a card.** While a swap can still be reset, its original exercises (and their pair partners) can't be added from the library, swapped in elsewhere, or added by "repeat last session".
+- **Logged partners keep the swap.** Resetting a swap is refused when a partner it added has logged work.
+- **Pair replacements are judged by name.** A row, press, squat, lunge or deadlift never stands in for a fly, rear-delt, adductor or abductor machine, even if it lists those muscles.
+- **The caption's rep count is the real one.** It is computed from the same rule that raises the weight, so "N on all sets → add weight" is exactly the count that earns the next setting.
+
+### December 6, 2026 (later): Codex review round 5 on PR #13
+
+- **Automatic pair replacements respect pending resets.** A partner is never replaced by an exercise that an earlier swap will bring back.
+- **The combined machine listing counts as both movements.** It can't be added while either movement is waiting to be restored.
+- **Chest-fly substitutes.** W, T, Y and I flies (upper-back work) are rejected. A cable fly named for its bench-press angle is accepted.
+- **Short exercises don't promise load.** With fewer than three work sets the card keeps the rep aim and says weight goes up only with 3+ work sets, matching the progression rule.
+
+### December 6, 2026 (later): Codex review round 6 on PR #13
+
+- **Adding the combined machine listing** adds the missing movement with its partner, never a third card for the same machine.
+- **Manual supersets** can't include a same-machine pair member, so the pair stays back to back (automatic supersets already skipped them).
+- **Coarse stacks keep progressing.** When the next setting needs more than the top of the range, the aim rises one rep per session at the same load until it reaches the count that earns the next setting. Effort and the +10 % load cap are unchanged.
+
+### December 6, 2026 (later): Codex review round 7 on PR #13
+
+- **Templates can't split a machine pair.** A superset link saved on a pair movement is dropped when the workout is shown, and other links stay.
+- **Repeat Last with an old combined hip-machine log** reuses the two hip cards without guessing which one the old load belonged to.
+- **Adding the combined fly machine beside a pending swap** shows both fly cards right away.
+- **Rep aims above the range on a coarse stack.**
+  - The aim is one rep past the *weakest* set.
+  - A very hard session holds its reps.
+  - A missed aim builds from what was done, never dropping back to the range top.
+
+### December 6, 2026 (later): Codex review round 8 on PR #13
+
+- **Workouts started before the update.** When one still holds the old combined hip-machine card, Repeat Last keeps that card and its log, and doesn't add the two separate hip cards beside it.
+- **At the heaviest setting, a hard session holds its reps.** It is no longer cut back to the range top, so the athlete keeps working toward more reps.
+
+### December 6, 2026 (later): Codex review round 9 on PR #13
+
+- **A workout started before the update** that still holds the old combined hip-machine card won't take either separate hip movement from the library beside it.
+- **Ending early at the heaviest setting** keeps the reps the completed sets reached. The session still doesn't count toward progression.
+
+### December 6, 2026 (later): Codex review round 10 on PR #13
+
+- **The old combined fly-machine card** in a workout started before the update also blocks swapping another card to either fly movement.
+- **When the next weight setting is more than a 10 % jump**, an early finish or a very hard session keeps the reps already reached (for example 50 lb × 14), the same as at the heaviest setting. This matches the card's "keep adding reps" advice.
+
+### December 6, 2026 (later): Codex review round 11 on PR #13
+
+- **Resetting an old combined fly-machine swap** can no longer leave three cards for one machine. The separate fly movements can't be added while it's waiting, and the reset is refused if one is already there.
+- **Supersedes "at an equipment cap the reps already earned are held"** (above) for complete, not-hard sessions.
+  - When no heavier setting can be earned, either at the top of the stack or because the next step is over 10 %, the aim now rises one rep past the weakest set.
+  - It stops 8 reps past the range top. This follows the card's "keep adding reps" advice, so a coarse machine keeps progressing (Plotkin 2022: added reps grow muscle and strength about as well as added load).
+  - Hard or unfinished sessions still hold their reps.
+
+### December 6, 2026 (later): Codex review round 12 on PR #13
+
+- **Repeat Last** skips the separate hip-machine entries while the old combined hip card is in today's workout.
+- **At the automatic rep ceiling** (8 past the range top, 20 for General), the card says progression holds there instead of "keep adding reps".
+
+### December 6, 2026 (later): Codex review round 13 on PR #13
+
+- **Repeat Last** fills only the sets left after the athlete removes some, so the edited set count stands.
+- **Changing workout length** (or focus, split or gym) keeps the old combined hip-machine card when it has logged work, and doesn't add the two separate hip machines beside it.

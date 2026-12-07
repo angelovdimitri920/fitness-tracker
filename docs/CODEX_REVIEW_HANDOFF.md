@@ -1,331 +1,383 @@
-# Review handoff: PR #4 (Plan/Today sync, specialty sets, organisation, Home workout)
+# Review handoff: PR #13 (same-machine pairs, set freedom, auto clock, double progression)
 
-**For:** an independent reviewer (Codex) to check every change on branch
-`claude/plan-sync-focus-home-workout` and confirm it works.
-**PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/4 (base `main` @ `c9b45cc`)
-**Status (Oct 13, 2026):** 175 browser checks pass, 0 failures, 0 browser errors.
-Eight review passes have been done and their findings fixed: the first code review (section 6),
-Codex's review of `cc74234` (6a), its re-review of `30e18e0` (6b), round 3 on `9f0ddaa` (6c),
-round 4 on `1a42daa` (6d), the comprehensive review of `d7f5029` (6e) re-review 6 of `07be11e` (6f) and re-review 7 of `441169f` (6g).
+**For:** an independent reviewer (Codex). Check every change on branch
+`claude/repo-setup-8e0f32` and confirm it works.
 
-Please review for **correctness first**, then for regressions in existing features. The app is
-one file, `pf_workout_tracker.html`: inline CSS and vanilla JS, no build step. Read `CLAUDE.md`
-§2 for the architecture and `docs/TRAINING_AUDIT.md` (including the **October 11 addendum**)
-before judging training logic.
+**PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
+
+**Status (Dec 6, 2026):** `npm test` gives 274 PASS, 0 failures, 0 browser errors. Rounds 1–13 are fixed (§9–§21). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+
+(Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
+
+Please review in this order:
+1. **Correctness.**
+2. **Regressions** in existing features.
+3. **Whether the training logic matches the evidence it cites.**
+
+Before you judge the training logic, read:
+- `CLAUDE.md` §2.
+- `docs/TRAINING_AUDIT.md`, including the **December 6 addendum** and its later
+  "double progression" subsection.
+
+The app is a single file, `pf_workout_tracker.html`. Line numbers below are for `5d25033`.
 
 ---
 
 ## 1. How to run and verify
 
 ```sh
+git diff --stat 8e557f2..5d25033     # 5 files, +434 / −67
 npm ci
-npm test                                         # Playwright, isolated profile, synthetic data
-CHROMIUM_PATH=/path/to/chromium npm test         # if Playwright's bundled browser isn't installed
-node tools/serve.js 8753                         # then open http://localhost:8753/pf_workout_tracker.html
+npm test                             # Playwright; uses msedge on Windows
+CHROMIUM_PATH=/path/to/chromium npm test
+node tools/serve.js 8753             # http://localhost:8753/pf_workout_tracker.html
 ```
 
-- `tools/verify.cjs` parses every inline `<script>`. It runs 175 checks in one page at
-  430 × 932 (the target device is an iPhone 14 Pro Max), sweeps 10 pages and all modals for
-  horizontal overflow, and does a real save → reload → file-import → offline-reload cycle.
-  Results go to `.verification/results.json`; screenshots to `.verification/*.png`.
-- The app has a ~2 s artificial load screen. Wait before reading `S`.
-- **Dates matter.** Most older tests pin `vDate` to 2026-10-01, which is in the past, so those
-  sessions are *not live*. The new tests use `liveDay()` (today + 3 days) to exercise live
-  behaviour. Keep that distinction in mind when writing extra checks.
+- The test suite is `tools/verify.cjs`, viewed at 430 × 932.
+- The app shows a load screen for about 2 s. Wait for it before reading `S`.
+- Older tests pin `vDate` to a past date, so those sessions are not live. Tests that need live behaviour use `liveDay()` / `liveReset(split)`.
 
 ## 2. What the user asked for (acceptance criteria)
 
-1. Changing the current day's plan on the **Plan page** updates **Today**, even mid-workout.
-2. Changing the split on **Today** works as many times as wanted, and the exercises update each time.
-3. A focus chosen on the Plan page updates Today. Switching back and forth gives correct exercises every time.
-4. Each focus includes **specialty sets**. **Supersets are a separate on/off option** from the other specialty sets.
-5. An option to **end a workout without recording it**.
-6. Each focus is accurate and distinct: sets, reps, specialty sets, weight, exercises. Researched.
-7. Exercises and equipment organised into **Calisthenics / Dumbbell-Barbell / Plate-loaded
-   machines / Pin machines**, with body-area subgroups. Used for choosing, swapping and gym equipment.
-8. A separate **Home workout**, available every day, 30–45 min, using the user's home
-   equipment. It is an *extra* session. It counts toward the streak, calories and muscle recovery.
-   - Equipment: `docs/HOME_EQUIPMENT.md`.
-   - Doorframe pull-up bar.
-   - GMWD chest press with bumpers 2×45/35/25/15/10 and arms of about 10 lb each.
-   - Vest 20–32 lb.
-   - Treadmill with no incline.
+1. **Re-adjust recommended weights** from the athlete's backup (25 gym sessions, Oct 17 – Dec 5, mostly General focus). The athlete routinely logs 10 reps on 8-rep targets.
+2. **Same-machine pairs always back to back, "no matter what":**
+   - pec fly ↔ rear-delt fly (one machine);
+   - hip adduction ↔ abduction.
+   Whenever one is planned, the other must be too, right after it.
+3. **Set counts:**
+   - Any number of sets.
+   - Warm-up sets can be removed.
+   - Warm-up reps can be changed.
+4. **Removing a set on one exercise must not change any other exercise.** The athlete saw this happening.
+5. **Workout clock:** starting a set or cardio on *today's* workout starts it automatically.
+6. **Completion %:** cardio counts toward it.
+7. **Next session after completion:** does it add weight or reps, and does that still happen after a focus switch?
+8. **Split switcher:** the option just picked is highlighted green, not yellow.
+9. **Second message:**
+   - Confirm that focus, reps and sets are correct when weight increases.
+   - Check that 8–12 is right for General.
+   - Show the range 8–12, not just the floor after an increase.
+   - Research the best method for this.
 
-## 3. Change inventory (search the file for these names)
+## 3. Change inventory
 
-### 3.1 Live re-planning: Plan ↔ Today sync (criteria 1–3)
-| Piece | What it does |
-| --- | --- |
-| `isLiveSession(k,key)` | A session is live if its day is ≥ today and not in history, or its workout clock is active. Saved and past sessions keep their snapshot. |
-| `sessionPlanKey(k)` | `split\|focus\|intensity\|gymId`. Stored as `sess.planKey`. Legacy sessions without one adopt it instead of re-planning. |
-| `buildGym` → `_replan` | When the key changed on a live session, `_replanSession()` runs and the list is rebuilt. Logged sets merge by exercise **name**. Worked exercises the new plan drops are prepended with `carried:true` ("DONE · EARLIER PLAN" badge). Kept exercises get undone sets re-prescribed (auto values cleared). |
-| `_replanSession(k,gym)` | Clears index-keyed state: swaps (prefix via `swapPrefix`), supersets, `exOrder`, `swapOriginals`, template pin. Carries `exNotes` by name (`_noteCarry`). Keeps finished or running cardio and pins its machine. |
-| `getEffTpl` / `getWorkoutFocus` | Only fall back to the session snapshot when **not** live. `getEffTpl` asks `isLiveSession(k,'gym')` explicitly. |
-| `applyTodaySplitSwitch(k,new)` + `shiftWeekSplitsForward(…, changedOut)` | The first Today switch shifts the week once and records `dayConfig[k].todaySwitch = {orig, prevSplit, changed:{dk:{prev,set}}}`. Each later switch undoes that record first. Switching back to `orig` restores the week. A day the user edited since is left alone. |
-| `buildSwapWorkoutBanner` / `confirmSplitSwitch` | The switcher is shown for any live session (not hidden after logging) and no longer wipes the session. |
-| `setIntensity` | Mid-workout on a live session it now re-plans instead of refusing. |
-| `applyWorkoutTemplate` | Sets `gym.planKey` after installing the template, so the re-planner doesn't undo the pin. |
-| `autoSplitFor` (Auto-Rotate) | Rewritten in the Codex round: walks forward from `AUTO_SPLIT_EPOCH` (2024-01-01) via `_autoSplitPinned` / `_nextAutoSplit`, so a day's split never depends on query order or cache state. **This shifts the projected rotation users saw before**; logged days and manual overrides are unchanged. |
+### 3.1 Same-machine pairs (criterion 2)
 
-### 3.2 End without saving (criterion 5)
-`discardWorkout()` is reached from 🗑 in `renderTimerBar` and the `#discardBtn` button (`refreshDiscardBtn()`, called from `updateStats`).
+| Piece | Line | What it does |
+| --- | --- | --- |
+| `SAME_MACHINE_PAIRS` | 6945 | Two pairs. Each has its `modes`, plus a `combined` single-entry machine name ("Rear Delt / Pec Fly Machine", "Hip Abductor / Adductor Machine"). The combined entry is expanded into both modes. |
+| `machinePairOf`, `_libTarget`, `_pairModeExercise`, `_pairModeOk` | ~6950–6970 | Helpers. A partner gets a focus prescription (`prescriptionForFocus` + `_focusSetCount`) and `pair:true`. |
+| `enforceMachinePairs(exs,k,intensity)` | 6971 | Runs on the fresh-plan path after `addedEx`, and on pinned templates too. Inserts any missing partner directly after its mate. |
+| `ensurePairPartnersInSession(k,sess)` | 6994 | Runs on the stable (snapshot) path while the session is live, and after `doSwap` (9434). Appends the partner to `exList` / `exercises`, then splices it into `exOrder` right after its mate. |
+| `computeAutoSupersets` | 7015 | `eligible()` excludes pair members, so a pair is never split into two supersets. |
+| `buildGym` snapshot | — | Copies `pair`. |
 
-- It clears the viewed session (gym or home), the workout clock, rest and cardio timers, and that session's swaps.
-- It never touches history.
-- On a day already saved it refuses with a toast, and the button is hidden.
+### 3.2 Set freedom and no leaking edits (criteria 3–4)
 
-### 3.3 Specialty sets and focus accuracy (criteria 4, 6)
-| Piece | What it does |
-| --- | --- |
-| `SPECIALTY_BY_FOCUS`, `planSpecialtySets`, `applySpecialtySets`, `specialtySetTarget` | One extra set (`spec:true`) after the work sets, chosen by focus. Live sessions only. |
-| Rules | Strength gets a cluster `cl` on the main lift. Muscle + Strength gets `cl` plus rest-pause `rp`. Muscle gets drop `ds` and failure `fl` on a machine isolation exercise. Tone gets `ds`×2. Endurance gets `rp`×2. General gets `ds`×1. Quick sessions get one specialty set. Excluded: timed holds, level-based gear, assisted movements, drops on bodyweight or fixed-weight implements, `fl` on free-weight compounds. |
-| User control | Removing a specialty set sets `exD.specRemoved` (it won't come back). Changing its type converts it to a user set. Switch: `_advSuggestEnabled` (`toggleAdvSuggest`, Settings "Specialty sets", ✨ chip in `_renderIntEstLine`). Supersets: separate `S.prefs.autoSuperset`, no longer gated on `_advSuggestEnabled`. |
-| New set type `cl` (Cluster) | Select option, add-set picker, CSS `.stype.cl`, `SET_TYPE_INFO.cl`, `autoFillSetType`. Not a record or progression set (`isStrengthRecordSet` requires `wk`). |
-| `SETS_BY_FOCUS` | Main lifts get 4 sets for power, hybrid and muscle, and 3 for general, tone and endurance. Accessories get 3. |
-| `FOCUS_RIR` + `focusLoadFactor(focus,reps)` | Replaces the flat `weightPct` for **profile-based** starting loads only. Formula: `(30+8)/(30+reps+RIR)`, clamped to 0.5–1.12. |
-| Superset equalisation | Pads only non-specialty sets; the specialty extra stays last. |
-| `FOCUS_DETAIL` text | Plan-page cards now show work sets, load zone and the specialty sets above. |
+| Piece | Line | What it does |
+| --- | --- | --- |
+| `USER_MIN_WORK_SETS=1`, `USER_MAX_WORK_SETS=10` | 6242 | Limits for edits. `MIN_WORK_SETS=3` is still the **prescription** floor. |
+| `latestWorkSetAdjustment` | 6281 | Now returns 0. An edit no longer carries into later sessions; this was cause 1 of the leak. |
+| Superset equalisation | in `computeAutoSupersets` / render | Pads only to *planned* counts (`_planned(i)`, using `workSetBase` when overridden). Skips any exercise that has `workSetOverride`. This was cause 2 of the leak: editing one half padded its partner. |
+| `removeExtraSet` | 16540 | Floor is `USER_MIN_WORK_SETS`. Records `workSetBase` the first time a set is removed. |
+| `addExtraSet` | 28395 | Cap is `USER_MAX_WORK_SETS`. Records `workSetBase`. |
+| `updateSetType` | 16580 | Range is clamped to `[USER_MIN, USER_MAX]`. |
+| Remove-set button | render, near 7470 | Shown only on `_lastOpenWork` (the last unlogged straight work set) and on non-work extras. |
+| `exerciseWarmupPlan` | 16336 | Keeps rows that are `removed` or have `manualReps` through regeneration. |
+| `activeWarmups` | 16365 | Used by `countExerciseWarmups`, the time estimate, `inheritedRamp` and the history save. |
+| `updateWarmupReps`, `removeWarmup` | 8017, 8028 | New UI handlers. The reps input's aria-label is "Reps for warm-up N" (renamed so it doesn't clash with "Warm-up N weight"). |
 
-### 3.4 Organisation (criterion 7)
-| Piece | What it does |
-| --- | --- |
-| `exerciseCategory(name)` | Returns `calisthenics`, `freeweight`, `plate`, `pin` (selectorized machines and cables), `bands` (bands, spring/hydraulic gear, sleds, ropes) or `cardio`. Ordered regex rules, then a fallback through `EXERCISE_DEPS`. Results are cached in `_exCatCache`. |
-| `equipmentCategory(item,section)`, `equipmentBodyArea` | The same idea for Equipment-page items. |
-| `EX_CATEGORIES`, `BODY_AREAS`, `bodyAreaOf` | Labels; body areas group the ELIB muscle groups. |
-| `getExType` fallback | Unknown names now follow their category instead of defaulting to `'machine'`. Before, 432 of 719 ELIB exercises fell through. This changes **weight suggestions** for those exercises; worth a look. |
-| Exercise Library | `openExerciseLibrary(mode)`, `renderExerciseLibrary`, `addExerciseToToday`. Added exercises are stored in `sess.addedEx` and re-appended by `buildGym` on every re-plan. |
-| Swap modal | Category chips (`setSwapCat`), grouped headers. |
-| Equipment page | "By type" view (default, `S.prefs.equipView`). The row renderer was extracted to `_eqItemRow`. |
+### 3.3 Auto clock and completion (criteria 5–6)
 
-### 3.5 Home workout (criterion 8)
-| Piece | What it does |
-| --- | --- |
-| Session routing | `wkKey(k)` (`'home'` when `cMode==='home'` and k is the viewed day), `GS(k)`, `wkTpl(k)`, `swapPrefix`/`swapKeyOf`, `isHomeMode`, `isWkHistType`. About 200 `S.sessions[k].gym` reads in Today-workout functions were mechanically rewritten to `GS(k)` / `sess[wkKey(k)]`. **Please scan for any missed or wrongly converted site.** |
-| Today tab | The `#modeTabs` Home button is always shown. `buildTodayWorkout` creates `S.sessions[k].home` (intensity `quick`) and routes to `buildGym`. A rest day still shows the rest card unless Home is selected. |
-| Parking | `switchPage` sets `_homeParked` while another page is open. `getActiveGym` returns the real gym then, `buildTodayWorkout` returns early, and the home session and its timers stay intact. |
-| Home module | Its own `<script>` right after the main one. It defines the home profile (`getHomeProfile`, id `home-room`, `isHome`, `noIncline`), `HOME_EQUIPMENT_DEFAULT`, the `home_gear` catalogue section and `HOME_EXERCISES` (~40, each with ELIB group, deps and `EX_INFO`). It also defines `EXERCISE_REQUIRES_ALL` (AND requirements), the templates `WTPL.hpush/hpull/hlegs/hcore` (`home:true`), `homeSplitFor` (rotation that avoids the day's gym muscles and the last 48 h; pinned for the day once the home session exists), `buildHomeBanner`/`setHomeSplit` and `gmwdPlateHint`. |
-| `getActiveGym` override | In the module: home profile while `cMode==='home' && !_homeParked`. |
-| Loads | `homeLoadingRules()` → `gym.loadingRules`, read by `getExerciseLoading` (regexes cached in `_loadRuleRx`). Values: GMWD = `base + 2×perArm` (single-arm: `base + perArm`), with base from `BASE_WEIGHT_EXACT` (20 / 10, overridable via ⚖️). Kettlebell fixed at 20, med ball at 10, vest 20–32 in steps of 2, ankle 1–5, bumper implements {10,15,25,35,45}. `snapToLoadable` uses `values` even when a base weight exists. |
-| Level-based gear | `isLevelExercise`: twisters, Power Twister, push-down bar, chest expander, gripper, finger band, thigh trainer. `getExType` → `bodyweight`. The set row shows a LEVEL input (`updateSet(...,'level')`), and the level is saved in history set logs. These never feed volume, 1RM or records. |
-| Timed holds | `isTimedHold` (plank, dead hang, holds) is prescribed and logged in seconds. |
-| Doorframe bar | `isExerciseAvailable` treats `Pull-Up Bar (Doorframe)` as a pull-up bar **except** muscle-ups, skin-the-cat, around-the-world, kipping, typewriter and L-sit pull-ups (unless a rack is present). Bar exercises that never declared deps got `['Pull-Up Bar','Power Rack / Squat Cage','Pull-Up Bar (Doorframe)']`. |
-| Cardio | `Treadmill (Brisk Walk)` added to `CARDIO_OPTIONS` / `CARDIO_MET`. `noIncline` filters incline options in `getEquipmentSafeCardio` and `getAvailableCardioOptions`. On a home profile the warm-up and finisher may share the one treadmill. |
-| Time model | `selectWorkoutForDuration`: home templates get less overhead and cardio and +1 minimum exercise. |
-| Saving and history | `doSaveWorkout` writes `type:'home'`, `gymId:'home'`, deduped per (date, type). `isSessionComplete(k,key)`. `priorGymHistory` and the last-session, PREV, stall and RPE readers filter by `isWkHistType`, so progression stays per location. `getRecentMuscles`, `weeklyMuscleSets`, `recomputePBs`, the calories chart and nutrition `activityBurn` include home. History gets a 🏠 filter and icon, and the `-Infinity lbs` display for bodyweight exercises is fixed. |
+| Piece | Line | What it does |
+| --- | --- | --- |
+| `autoStartWorkoutTimer(k)` | 18461 | Starts the clock quietly (`startWorkoutTimer(true)`, 18472). Conditions: the viewed day is today, the clock is inactive, `cMode` is gym or home, and the workout is not already saved. Hooked into `toggleSet` (on done), `toggleWarmup` (on done), `startCardioTimer` and `toggleCardioBlock` (on done). |
+| `workoutCompletionCounts(k)` | 9541 | Counts sets, warm-ups and cardio from `_cardioBySlot`. Each block is worth `max(1, round(mins/5))` units, using minutes from `_cardioPlan`. Skipped blocks are excluded. Both `updateStats` computations use it. |
+
+### 3.4 Progression (criteria 1, 7, 9)
+
+**Functions:** `summarizeWorkSets` (3884), `repRangeApplies` (4607), `getProgression` (4611), `_getProgressionRaw` (4712).
+
+- **Rep surplus.** On a ceiling hit, reps ≥ top + 2 are converted to load with Epley: `lastW*(1+got/30)/(1+top/30)`. The result is snapped down, then the normal step is taken. The total is capped at `snap(lastW*1.10,'down')`.
+- **Focus switch with targets met** (and not mixed roles):
+  - `_eqF = snap(e1/(1+(tr+FOCUS_RIR)/30),'down')`, then `_upF = nextProgressionWeight(_eqF)`.
+  - If `_upF > _eqF`, the result is `_upF` with the `prog` badge.
+  - Otherwise the result is `_eqF` with aim `_tr+1`.
+  - If targets were missed, the old conservative re-derive still applies, capped at last time's load.
+- **Double progression** (second message). This replaces "every increase resets to the floor, and the floor alone earns the next increase", which never used the range.
+  - `getProgression` attaches `range:[floor,ceil]` from `exerciseProgressionRule`, for lifts where `repRangeApplies` is true. It is false for bodyweight, level gear, timed holds, assisted machines and strength-program lifts.
+  - The card (7377 `repRange`) shows "W × 8–12 reps" and "Aim: N+ reps each set · 12 on all sets → add weight · 1–3 reps in reserve". The header shows `sets×8–12`.
+  - Each open straight work set stores `repTop` (7474) beside `targetReps`, which is the aim. Both are copied into the history save (`setLogs`).
+  - `summarizeWorkSets`: `topHit` means every completed work set has reps ≥ `repTop || targetReps || plannedReps || rule.ceil`. `ceilingHit` now requires `topHit`.
+  - **Legacy rule:** sets without `repTop` (all history before this PR) keep their old single-target contract.
+  - When `ceilingHit` is false and the session is complete at one weight: the weight is held and the aim is `clamp(minReps+1, floor, ceil)`. If any set has RPE ≥ 9.5, the aim is `clamp(minReps)`.
+  - The overload toast, the saved summary (`ceilingHit`) and the next-session suggestion all use `summarizeWorkSets`, so they agree.
+
+### 3.5 Switcher (criterion 8)
+
+- **CSS:** `.split-opt.selected` is green (inset shadow). `.recommended` and `.split-rec-badge` are purple.
+- **`markSplitOptSelected(opt)`** (30989) runs in the option's onclick, before `confirmSplitSwitch`.
 
 ### 3.6 Other
-- `sw.js` `CACHE_VERSION` → `pf-cache-v16`.
-- `tools/verify.cjs`: `CHROMIUM_PATH` support. The backup-restore assertion is now date-independent; it failed on `main` once the real date moved past Oct 1.
-- Docs: `CLAUDE.md` §2, `docs/TRAINING_AUDIT.md` addendum, `docs/HOME_EQUIPMENT.md`.
+
+- `sw.js`: `CACHE_VERSION` raised from v29 to v30.
+- `docs/TRAINING_AUDIT.md`: new December 6 addendum, plus its double-progression subsection with citations.
+- `CLAUDE.md`: header and engine bullets updated.
 
 ## 4. Invariants that must still hold
 
-- `sess.exList` is the only source for index-keyed consumers. Use `getRenderedExList(k)`.
-- `MIN_WORK_SETS` = 3 on every exercise. Specialty extras never count toward it, and never replace a work set.
-- Records and progression use only comparable completed `wk` sets. `spec`, `ds`, `rp`, `cl`, `fl` and `wu` sets, level-based sets and assisted lifts are excluded.
-- Every suggested weight is loadable (`isLoadableWeight`), including home implements.
-- Saved and past sessions never re-plan. History is never modified except by an explicit save.
-- Gym and Home never share a session, swaps, a timer or a history entry.
-- No tick-counting timers. All three timers stay wall-clock based (see CLAUDE.md).
+- **Exercise list:** `sess.exList` / `getRenderedExList(k)` is the only source for index-keyed data.
+  - Pair insertion appends to `exList` and `exercises` and reorders only `exOrder`. It must never shift existing indices; `S.swaps` and supersets are keyed by index.
+- **Session access:** workout code reads the session through `GS(k)`, never `S.sessions[k].gym` directly.
+- **De-duplication:** a movement appears only once a day, including when a pair partner is added.
+  - Cardio is de-duplicated with `cardioTypeKey`.
+- **Records and progression** use comparable completed straight work sets only. `spec:true` extras never count.
+  - The automatic increase still needs ≥ 3 completed work sets, all on target.
+- **Saved and past sessions keep their snapshot.** Pair enforcement and re-plans touch live sessions only.
+- **Timers:** all are wall-clock based. The auto-start must not create a running clock on a saved, past or future day.
+- **Suggested weights are loadable:** every one goes through `snapToLoadable`.
 
 ## 5. Please look hardest at
 
-1. **The `GS()` conversion.** Any function still reading `S.sessions[k].gym` while Home is showing writes to the wrong session. Excluded on purpose (gym-only): `getEffTpl`, `autoSwapOut`/`autoSwapIn`, `buildWeeklyMGSets`, `calcTimeToGoal`, `confirmSplitSwitch` path, the plan calendar.
-2. **Re-plan merge in `buildGym`.** Duplicate names, a carried exercise that later reappears, user-added sets on a kept exercise (trimmed to the new prescribed count when unlogged), drop-set chains (`addContinueDrop`) on a re-planned exercise, and supersets right after a re-plan.
-3. **`applyTodaySplitSwitch` + the new `autoSplitFor`.** Fixed in the Codex round (§6a #1–2). Please re-check: a switch, then a Plan edit, then auto-rotate toggled on or off between switches; a switch on a day before a logged session; and whether the epoch walk misbehaves for dates before 2024 or far in the future.
-4. **Starting weights.** The `getExType` fallback changed in this PR, and `inferStrengthRef` / `STRENGTH_REF_PATTERNS` were added in the Codex round for unmapped variants. Check the pattern order (first match wins) for names the tests don't cover, and dumbbell (`compound_db`) or cable names that should *not* get an inferred reference.
-5. **Global mode state:** `cMode` + `_homeParked` + the `getActiveGym` override. Check page switches mid-workout, `resyncAllTimers` on visibility change, and notifications.
-6. **Specialty planner edge cases:** Quick intensity, pinned templates, user-linked supersets, `_advSuggestEnabled` default (`true` unless `pf_advSuggest==='0'`).
-7. **Warm-up rows.** `getWarmupSets` now snaps rows down to loadable weights and drops any that are not lighter than the work load. A light work load can therefore produce 0 or 1 warm-up rows instead of 2. Check that nothing downstream assumes exactly two (warm-up checkboxes keyed by index, save completion %).
+1. **Index safety of `ensurePairPartnersInSession`:**
+   - after `doSwap`;
+   - on a session with supersets, carried exercises, `addedEx` or skipped exercises;
+   - after a live re-plan (`_replanSession`).
+   Could a partner be added twice, or added to a saved session?
+2. **Pair placement:**
+   - **Template (pinned) plans:** when the template already contains the combined machine, does the plan show both modes or a duplicate?
+   - **Home mode:** pairs should not appear there.
+3. **Edits on supersets:**
+   - **`workSetBase` / `workSetOverride`:** does any path still change a *different* exercise's set count? Check superset partners, re-plan, swap, the specialty-set toggle, and the Quick/Standard/Full switch.
+   - **`USER_MIN_WORK_SETS = 1`:** does it interact with the "≥ 3 sets to progress" rule as intended? A 2-set session must not progress, and must not be treated as a miss that lowers anything.
+4. **`autoStartWorkoutTimer`:**
+   - Home tab, a backdated `vDate`, a saved workout re-opened, and midnight rollover.
+   - `toggleCardioBlock` on undo must not start the clock.
+5. **Completion %:**
+   - Cardio units when `_cardioPlan` minutes are missing.
+   - A Quick plan whose finisher was dropped (`finisherMin: 0`).
+   - Skipped exercises.
+6. **Double progression:**
+   - **Mixed history:** some sets have `repTop`, some don't.
+   - **Swaps:** a swap carrying logged work (`repRange` is null, so `repTop` is deleted on open sets).
+   - **Equipment cap:** no heavier step, so +1 rep above the ceiling is held.
+   - **Strength focus:** lead 3–5, supporting lifts 6–8.
+   - **Focus switch:** after a switch, does the aim sit inside the new range?
+   - **`editedReps`:** this used to drive the next target and no longer does in the new branch. Is that a regression for a deliberately lowered target?
+   - **Cross-feature consistency:** are the progression notification and the history summary consistent with the card?
+7. **Rep-surplus conversion:** can it ever suggest a load the athlete never earned? Check a single outlier set, `weightEdited`, and sets at different weights.
 
-## 6. Already reviewed and fixed (don't re-report unless still broken)
+## 6. Judgement calls (flag if you disagree)
 
-| Finding | Fix |
+- **General stays 8–12.**
+  - Schoenfeld 2021 and ACSM 2026 support moderate ranges for general training.
+  - Plotkin 2022 found rep progression about as effective as load progression.
+- **Double progression requires *every* set at the top.** This is the stricter variant; the looser one only needs the first set at the top.
+- **Old history keeps its single-target contract.** As a result the athlete's next weights match what they were shown before (e.g. bench 160 × 8–12). Ranges take over from the next save.
+- **Quick days with a machine pair may exceed 45 min** (the test cap is 52 when a pair is present). The user chose "no matter what".
+- **The backup logs adduction and abduction alternately inside one exercise.** That history is *not* split, pending the user's answer on which weight belongs to which mode.
+
+## 7. Known limitations / not covered by automated tests
+
+- **Real device:** the auto-start clock, wake lock and notifications are verified only in a browser.
+- **Real backup:** the athlete's backup was compared old vs new engine with a local script that is not in the repo. The tests use synthetic data.
+
+## 8. Manual smoke test (about 10 min at 430 × 932)
+
+1. **Pairs on Pull, Upper and Lower (General):**
+   - Rear Delt is followed by Pec Deck.
+   - Seated Hip Adduction is followed by Abduction.
+   - Swap a lateral raise for the Pec Deck; the rear-delt mode follows it.
+2. **Sets and warm-ups on bench:**
+   - Remove a set; only bench changes.
+   - Add sets up to 10.
+   - Remove a warm-up, and edit a warm-up's reps.
+3. **Clock and completion:**
+   - Log the first set; the workout clock starts.
+   - On a future day, it doesn't.
+4. **Completion with cardio:** finish all lifting; completion stays below 100% until cardio is done.
+5. **Double progression on bench:**
+   - Seed one session of 150 × 10/10/10 with `repTop:12`.
+   - The card shows "150 lbs × 8–12 reps · Aim 11+".
+   - With 150 × 12/12/12, it shows 155 and Aim 8+.
+6. **Switcher:** the picked option turns green.
+
+## 9. Codex round 1 on `f197bfc`: fixed (don't re-report unless still broken)
+
+| # | Fix | Test |
+| --- | --- | --- |
+| F1 | The focus-switch conversion uses `repeatableE1` (the weakest set at the working load). 25/12/12 now gives the same load as 12/12/12. | "Codex F1/F8" |
+| F2 | `remapPlanMeta` carries supersets, order and notes by name when the fresh list changes. Links touching a pair are dropped. Set data on a combined card becomes a note on the first movement. `enforceMachinePairs` runs only for live plans. | "Codex F2–F5/F11" |
+| F3 | `reconcilePairOrder` runs after partner insertion, on every live render and after a drag (the dragged card is the anchor). A swap to a combined listing becomes its first movement plus the partner. A combined card beside its own movements is dropped. A movement swapped out is not re-added. On undo, `dropSwapPartners` removes an unworked partner the swap added: it is popped if it is the last entry, otherwise marked skipped. | same |
+| F4 | Mid-workout cardio is emitted at the start of the next card, and held while the previous and next cards form a pair. | same; DOM order checked over 4 splits × 3 focuses × 2 lengths |
+| F5 | `doSwap` keeps an edited count as `workSetOverride`, with the slot's `workSetBase`. | same |
+| F6 | `repRange` no longer excludes swaps. | "Codex F6/F7/F9/F10" |
+| F7 | A session holding any `repTop` is judged against it on every set. | same |
+| F8 | A session with fewer than three completed sets doesn't replace an earlier qualifying one (`getLastExSession(…, minSets)`), unless it shows a higher repeatable estimate. | "Codex F1/F8" |
+| F9 | `getProgression` clamps a ranged aim to the floor, so the card and the prefilled reps agree. Lower typed reps are that day's log. The older "set edits stay…" test now expects 6, not 5, on Muscle 6–10. | "Codex F6/F7/F9/F10" |
+| F10 | `earnedNextWeight` is shared by the suggestion, the toast and the saved summary. At the equipment cap the card says "heaviest setting · keep adding reps". | same |
+| F11 | Completion uses a block's `duration` / `defaultDur` before the plan's minutes. | "Codex F2–F5/F11" |
+
+The training-evidence wording now separates ACSM 2009's novice range from the app's choice; see `docs/TRAINING_AUDIT.md`.
+
+**Judgement calls in this round** (flag if you disagree):
+- **F9:** a lower typed rep count is treated as that day's log, not as a standing target.
+- **F3:** a partner that can't be removed cleanly on undo is marked skipped rather than re-indexing the session.
+- **F8:** a short session at a heavier repeatable estimate still wins over the older session.
+
+## 10. Codex round 2 on `5dd4cfa`: fixed (don't re-report unless still broken)
+
+All are covered by the test "Codex round 2: undo, combined swaps, short sessions, caps, summary, swap edits, drag".
+
+| # | Fix |
 | --- | --- |
-| Applying a template was immediately undone by the re-planner | `planKey` set in `applyWorkoutTemplate` |
-| Home last-session, PREV, stall and RPE history ignored home entries | `isWkHistType` in those readers |
-| Changing an auto specialty set's type was reverted | `updateSetType` converts it to a user set |
-| Notes and `swapOriginals` stayed index-keyed across a re-plan | Carried by name / cleared |
-| Home split could flip after a gym-side change | Pinned for the day once the home session exists |
-| Discard on a saved day could later blank the history entry | Refused on saved days |
-| `getWorkingWeight` read a template index | Reads `getRenderedExList` |
-| The home cardio ticker stopped while another page was open | Parking keeps `cMode` |
-| GMWD totals changed from plates-only to arms + plates | Not an issue: no home data existed before this PR |
-| Loading rules were rebuilt every call | Cached by base-weight signature; regexes cached |
+| R2-1 | The `buildGym` snapshot copies `pairFor`, so `dropSwapPartners` still owns the partner after a render. The test undoes with logged work elsewhere and checks that a worked partner is kept. |
+| R2-2 | `doSwap` refuses a combined listing when both of its movements are already in the workout. A swap that puts a pair movement into a linked slot clears that superset link. |
+| R2-3 | A session with fewer than three sets no longer replaces the earlier qualifying session; the qualifying session's prescription, step included, is computed first (`_getProgressionRaw(…, _basis)`). The short session can only argue for holding a heavier load, never for a step or a lower load. |
+| R2-4 | `earnedNextWeight` enforces the 10 % cap even when no loadable step fits inside it. |
+| R2-5 | The save summary's `compPct` comes from `workoutCompletionCounts`, so cardio is included. |
+| R2-6 | A swap gives the replacement the edited count itself (1–10), padded or trimmed, and keeps the slot's planned count as `workSetBase`. |
+| R2-7 | `swapPrescription` clamps the generated reps and `targetReps` to the replacement's range. |
+| R2-8 | The card says "heaviest setting" only when `hasHeavierSetting` finds no heavier loadable setting at all, not when the ordinary step has no room. |
+| R2-9 | Drag reconciliation runs only for live sessions. |
 
-Each fix has a regression test in `tools/verify.cjs` (search "Review follow-ups").
+**Product decision (athlete, Dec 6): swap both together.** On a live gym session:
+- **Swap:** swapping one movement of a pair out also swaps its partner, via `pairPartnerReplacement`. It picks the same muscle, a different station and no pair member, ordered gym-first by tier.
+- **Undo:** undoing either restores both (`swapLinked`).
+- **Skip:** skipping or restoring one does the same to the other.
+- **Partner already logged:** the swap is refused, and a logged partner is never skipped automatically.
 
-## 6a. Codex review of `cc74234`: fixed
+Test: "a same-machine pair is swapped, undone and skipped together". `npm test` gives 263 PASS.
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| 1 | A future Plan edit was overwritten by the next Today switch | Undoing a switch leaves any day whose split no longer matches what the switch wrote, and the re-shift skips it (`applyTodaySplitSwitch` `protect`) |
-| 2 | Today switching broke with Auto-Rotate Splits on | Root cause: `autoSplitFor` recursed to a depth cap and anchored there, so a day's split depended on which day was asked first after a cache clear (with a cold cache every day came out the same). It now walks forward from a fixed epoch (`AUTO_SPLIT_EPOCH`), and `shiftWeekSplitsForward` shifts the effective (rotated) plan |
-| 3 | Home clock hidden on scheduled rest days | `renderTimerBar`, interval launcher and notes exempt `cMode==='home'` |
-| 4 | Home-only cardio countdown did not request the wake lock | `wakeLockWanted` checks both `gym` and `home` cardio blocks |
-| 5 | GMWD warm-up rows could be unloadable (e.g. 30 lb) | `warmupWeightFor` snaps down with `snapToLoadable`; `getWarmupSets` keeps only rows lighter than the work load, de-duplicated |
-| 6 | Home sessions ignored by four recovery builders | `isResistanceWorkout(h)` (gym or home) in all four |
-| 7 | Weekly completion could exceed 100% | Home sessions listed separately (`+N home`), percentage capped |
-| 8 | Live home calories used gym exercise identities | `getWorkoutCalsBurned(key)` reads that session's `exList` and swap namespace |
-| 9 | Turning supersets off mutated a saved Home session | Guard is `isSessionComplete(k, wkKey(k))` |
-| gap | Implausible starting loads for unmapped bar / landmine / Smith variants (EZ-bar wrist curl at 90 lb) | `inferStrengthRef` infers a reference lift from the movement when `EX_TO_STRENGTH` has none |
+## 11. Codex round 3 on `b9b0c92`: fixed (don't re-report unless still broken)
 
-Each has a regression in `tools/verify.cjs` (search "Codex review"). All ten regressions were
-confirmed to fail against `cc74234` and pass now. Test gaps closed as well: auto-rotate on; a
-Plan edit between two switches; Home on a rest day; the wake lock with only home cardio;
-nutrition's home calories while the Gym tab shows; GMWD warm-ups for every loadable total and
-every focus; the exact specialty mix per focus × intensity on four splits; starting-load
-plausibility for 120+ bar / machine variants.
+All fixes below are covered by the test "Codex round 3: pair-swap state, linked undo, overlap, skipped partners, same movement, captions". The pair test now checks the replacement's movement, not its broad library group.
 
-## 6b. Codex re-review of `30e18e0`: fixed
+| # | Fix |
+| --- | --- |
+| R3-1 | **Swap state is cleared whenever the plan is replaced.** `clearSwapState` clears `swapOriginals`, `swapOriginalData`, `swapLinked` and `swapPairAdded`. It runs on a re-plan, an intensity change, a template being applied, and a return to the auto workout. |
+| R3-2 | **A blocked undo changes neither card.** A linked undo checks both replacements for logged work first. If either has any, both cards stay as they are and a toast explains why. |
+| R3-3 | **Overlapping pair swaps are refused.** A slot inside an undoable pair swap (`_inPairSwap`) only accepts plain swaps. Any swap that would add or remove a pair movement there is refused with "Reset the earlier machine swap first". The same refusal applies when the partner's slot is in a pending pair swap. |
+| R3-4 | **A skipped partner still counts.** Logged work on the partner blocks the swap even when that card is skipped. A skipped partner with no logged work is swapped along with its pair. |
+| R3-5 | **Replacements train the same movement.** `pairPartnerReplacement` matches each movement's own job through `PAIR_MOVEMENT_MATCH`: chest fly (not rear or reverse), rear-delt, hip adductor, hip abductor. Equipment preference only orders the matches. When nothing matches, the swap is refused ("No other … exercise is available. Skip both instead."). Every pair movement's automatic pick is checked against its own pattern. |
+| R3-6 | **The weight caption matches the equipment and the progression rule.** `hasHeavierSetting` finds the equipment's real next setting by rounding up. `loadProgressCaption` gives one of four captions: "12 on all sets → add weight" when a normal step exists; "14 on all sets → add weight (bigger step)" when only a rep surplus can earn the next setting within +10 %; "next setting (X) is over a 10% jump · keep adding reps"; or "heaviest setting · keep adding reps" at the true cap. |
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| F1 | A Plan edit was protected for one switch, then overwritten by the next | `todaySwitch.protect` persists the protected dates and every undo carries them forward, for as long as the switch stands (it ends when Today returns to its planned split). |
-| F2 | After toggling Auto-Rotate, "back to the original" landed on the stale recorded split | After undoing, `applyTodaySplitSwitch` takes "original" from `getEffTpl(k)` under the *current* settings. If that already equals the request there is no override. Otherwise it is a fresh switch from the current plan. |
-| F3 | Undo restored the old override on a shifted day that had since been saved | A changed day with a saved gym session is never undone, and it is protected from later shifts. `_autoSplitPinned` now ranks a logged split above an override, so the next day rotates on from what was trained. History is never written. |
-| F4 | Broad name patterns picked the wrong reference (Z-press → bench; curl-grip extension → curl) | `inferStrengthRef` decides the movement family from the exercise's own ELIB group (`getMG`) via `STRENGTH_REF_BY_GROUP`. Name patterns pick only within a family, or for family-less groups (functional, core, strongman). The fallback patterns gained the overhead-press names and put extension before curl. |
-| F5 | Dates before `AUTO_SPLIT_EPOCH` all resolved to Push | `_preEpochAutoSplit` runs the rotation backwards from the epoch, so 2023 days rotate and join 2024 seamlessly. Earlier days honour only their own override or log; that limitation is documented in the code. |
+`npm test`: 264 PASS, 0 failures, 0 browser errors.
 
-Regressions are in `tools/verify.cjs` (search "Codex re-review"). All five fail at `30e18e0` with the
-reported symptoms and pass now. They cover:
-- F1 under all four combinations (initial Auto-Rotate state × toggled or not), through four
-  non-original switches with a save → reload in the middle, then a return to the original.
-- F2 in both toggle directions, with Monday left unpinned and a save → reload between the steps.
-- F3 through the real build/save path. It checks the history is byte-identical, plus a date that
-  was already logged before the first switch with a differing override.
-- F4 by reference identity, and by tripling every unrelated strength field (the weight must not
-  move) and then the referenced one (it must). A family sweep over every ELIB group, and no
-  dumbbell or cable name ever gets an inferred reference.
-- F5 cold vs warm caches and step-by-step succession across 2023-12-18 → 2024-01-12, plus a
-  pre-epoch override.
+## 12. Codex round 4 on `f36a8ec`: fixed (don't re-report unless still broken)
 
-## 6c. Codex round 3 on `9f0ddaa`: fixed
+All fixes below are covered by the test "Codex round 4: reserved swap originals, appended partners, movement names, earned-load caption".
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| R3-1 (P1) | A backup containing a saved Home workout could not be restored | `validateBackupState` accepts `home` history and validates it exactly like `gym`, including each exercise being an object. `sessions[k].home` is validated like `sessions[k].gym`. **Paste Backup** (`importFromText`) previously skipped validation entirely; it now runs the same validator, so a malformed paste never replaces the saved data. |
-| R3-2 (P2) | Fuzzy `getMG` guesses for custom names overrode accurate movement patterns | `inferStrengthRef` trusts only an exact catalogue group (`elibExactGroup`), or the exact group of the name without a trailing `(…)` suffix. Every other name goes straight to the movement patterns; the fuzzy guess is never used here. |
-| R3-3 (P2) | With no session snapshot, the displayed split followed the override while the rotation followed history | New shared `loggedGymSplits()` index (cached on the history array and its length). `getEffTpl` reads it right after the completed-snapshot check and before any override, and `autoSplitFor` uses the same index. The Plan day preview shows the trained split, marked "✓ trained". A logged day is never live, so this can't fight the re-planner. |
+| # | Fix |
+| --- | --- |
+| R4-1 | **A pending swap's originals are reserved.** `reservedSwapNames` lists the exercises an undo would bring back. The library add, a swap into another slot, and "repeat last session" all refuse those names, and the pair partner of one. As a last guard, `undoSwap` refuses when restoring would duplicate a card that already exists. |
+| R4-2 | **A logged appended partner keeps the swap.** The undo preflight also checks every partner the swap appended (`swapPairAdded`). If any has logged work, nothing changes and a toast explains why. |
+| R4-3 | **Substitutes are matched by name only.** `isPairSubstitute(mode, name)` tests the exercise name, never its muscle text. Each movement has an exclude list (row, press, squat, lunge, deadlift; reverse or rear for chest fly; the opposite hip movement). Seal rows, push presses and sumo or box squats are rejected. |
+| R4-4 | **The caption asks the progression rule.** `repsToEarnLoad` runs `earnedNextWeight` on every set at the top of the range and above. The caption names the first count that earns more load. On a 10-lb stack at 100 lb, that is 17, not 14. With RPE tracking on, it also names the easier count earned when every set is RPE 7 or below. |
 
-Regressions are in `tools/verify.cjs` (search "Codex round 3"), plus the rewritten backup round trip near the end.
-All fail at `9f0ddaa` with the reported symptoms and pass now. The one exception is the
-malformed-file check, which the old validator passed by rejecting every Home backup. Coverage:
-- A real Home save plus gym, run and nutrition data, exported through `exportData()`, caught as an
-  actual download, re-imported through the real file picker, then checked by type and content.
-- The same file with a broken Home entry, refused by the file picker with saved state byte-identical.
-- Seven malformed Home/session/type shapes rejected by the validator.
-- Paste Backup refusing a malformed backup without reaching the restore step, and accepting a valid one.
-- Seven suffixed or custom names, checked for reference identity and against unrelated-lift
-  changes, plus a rendered General Fitness template at a gym with a landmine station.
-- A history-only day with a conflicting override, after save → reload: `getEffTpl`, `autoSplitFor`,
-  `wkTpl`, Today's `#todaySub`, the Plan cell (done) and the Plan day preview all agree, the next
-  day rotates from the logged split, and history stays byte-identical.
+`npm test`: 265 PASS, 0 failures, 0 browser errors.
 
-Accepted by Codex and unchanged: switch protection ends when the switch transaction ends, and later
-switches rebase on the current plan. Pre-epoch calendar walks are a bounded cost (about 5 ms for a
-2023 month on desktop) and were left as they are.
+## 13. Codex round 5 on `b62d19c`: fixed (don't re-report unless still broken)
 
-## 6d. Codex round 4 on `1a42daa`: fixed
+All fixes below are covered by the test "Codex round 5: reserved partner picks, combined listings, chest-fly names, short-set caption".
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| R4-1 (P2) | A trailing parenthetical was stripped even when it named a different movement ("Smith Machine Squat (Calf Raise)" → squat, prescribed 245 lb from a 400 lb squat; "Deadlifts (Barbell) (Romanian)" → deadlift) | A suffix is stripped only when it is a movement-neutral annotation: `isNeutralExerciseSuffix`. Every word must match `NEUTRAL_SUFFIX_WORD`, which covers tempo, pause, eccentric, set-scheme words and numbers such as `3-1-1` or `2 sec`. Stacked neutral groups are stripped one at a time, so "(Slow) (Paused)" reaches its catalogue base. Any other suffix keeps the full name, which goes to the movement patterns: (Calf Raise) → `calfstand`, (Romanian) → `bbrdl`. The exact original-name lookup still runs first. |
+| # | Fix |
+| --- | --- |
+| R5-1 | **The automatic partner pick skips reserved names.** `doSwap` passes `reservedSwapNames` to `pairPartnerReplacement` as used names. If nothing else qualifies, the swap is refused and both machine cards stay. |
+| R5-2 | **A combined listing reserves both modes.** `_reservedFor` treats a combined listing as both of its modes, so the library add, swaps and Repeat Last Session refuse it while either mode is pending. The undo clash check also treats a combined card already in the session as holding both modes. |
+| R5-3 | **W, T, Y and I flies are not chest flies.** The chest-fly exclude list now rejects `TRX W-Fly`, `TRX T-Fly` and the like (upper-back work). |
+| R5-4 | **Bench Press Angle is accepted.** The press and row exclusion (`notBase`) is tested on the name with its parentheses removed, so `Cable Pec Fly (Bench Press Angle)` qualifies and presses are still rejected. |
+| R5-5 | **No load promise below three work sets.** `loadProgressCaption` takes the card's work-set count. Below `MIN_WORK_SETS` it says "weight goes up only with 3+ work sets" and the rep aim stays. |
 
-The regression is in `tools/verify.cjs` (search "Codex round 4"). It fails at `1a42daa` with the
-reported symptom and passes now. It checks:
-- Reference identity for nine names: both movement-changing repros, a hack-squat calf variant,
-  and the neutral `(Slow)`, `(Slow) (Paused)`, nested, `3-1-1 tempo`, `(Paused)` and extension cases.
-- Unrelated-field perturbation on every name (tripling every other strength field must not move
-  the weight; tripling the referenced one must).
-- Direct checks of `isNeutralExerciseSuffix`.
-- The rendered General Fitness Smith-machine template with squat 400 and calf 130. The calf raise
-  must be ≤ 130 lb.
+`npm test`: 266 PASS, 0 failures, 0 browser errors.
 
-Accepted by Codex and unchanged: the history-index cache design (no in-place split writer exists)
-and the saved-day Plan modal UX.
+## 14. Codex round 6 on `9caf8c6`: fixed (don't re-report unless still broken)
 
-## 6e. Codex comprehensive review of `d7f5029`: fixed
+All fixes below are covered by the test "Codex round 6: combined listing add, manual supersets on pairs, coarse-stack aim".
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| F1 (P2) | A saved Home workout could be relabelled by the split buttons, and a resave rewrote its history split | `homeSplitFor` reads the saved Home split first (`loggedSplitsOf('home')`, the same per-type index the gym uses), then a non-live session snapshot, then `homeConfig`. `homeSplitLocked(k)` is true once the Home workout is saved, or once a past day's session has logged work. `setHomeSplit` refuses a locked day, and the banner hides its split buttons and says why. A past day with nothing logged can still pick a split, so a forgotten Home workout can be backfilled (follow-up commit, with its own regression). |
-| F2 (P2) | Ending Home without saving cancelled the Gym rest countdown | The rest timer stays a single person-level countdown, but now records its owner (`_restOwner` = `date|gym` or `date|home`, persisted in `pf_restTimer.o`). `discardWorkout` stops it only when it belongs to the discarded session. An older saved timer with no owner is never stopped by a discard. |
-| F3 (P2) | The Workouts CSV left out Home | `exportCSV('workouts')` uses `isResistanceWorkout` and has a new **Type** column (Gym / Home). The printable report (`printReport`) had the same gap and now counts Home ("Workouts (N home)") and marks Home rows 🏠. |
-| F4 (P2) | Weekly volume bars ignored Home | Each day's bar sums gym + home volume, converting units on the summed value, so the bars add up to the weekly total. |
-| F5 (P2) | History detail showed "0 lbs × 15 reps" for level gear and reps for timed holds | New `fmtLoggedSet(name, set)`: `Level N × R reps` for level gear, `S sec` (optionally with weight) for timed holds, and plain reps for unloaded work. Loaded sets are unchanged. |
-| F6 (P3) | "Save as Workout Template" was hidden for Home on rest and run days | `updateSaveTemplateBtnVisibility` shows it whenever Home has a workout, on any day type. |
-| obs | 6 of 96 Home Quick builds were estimated above 45 min | `selectWorkoutForDuration` now trims the lowest-priority exercise while the plan, including its expected specialty sets (~1.5 min each), exceeds the top of the band. It keeps at least 3 exercises (2 for Build Strength, 4 for full body, which must keep knee / hinge / push / pull). All 96 Home Quick combinations now plan 37–44 min. |
-| obs | Research wording overstated two studies | Comments, the Plan-page text and `TRAINING_AUDIT.md` now say: drop sets showed no significant hypertrophy difference, with time savings (Sødal 2023); failure has not been shown superior (Refalo 2023); the rest-pause endurance result is a small leg-press study (Prestes 2019); advanced techniques are optional (ACSM). |
+| # | Fix |
+| --- | --- |
+| R6-1 | **The combined listing is added as its movements.** In a gym workout, `addExerciseToToday` turns "Rear Delt / Pec Fly Machine" into whichever mode is missing, and `ensurePairPartnersInSession` adds its partner beside it. If both modes are already there, it says the machine is already in the workout and changes nothing. |
+| R6-2 | **Manual supersets leave pairs alone.** As with automatic supersets, pair members are not offered in the manual link sheet, and `linkSuperset` refuses them. A pair card's own sheet explains that the pair runs back to back. |
+| R6-3 | **The aim climbs on a coarse stack.** Once the top of the range is reached and no ordinary step fits, `getProgression` keeps adding one rep at the same load until it reaches `repsToEarnLoad`. On a 10-lb stack at 100 lb: 3×12 → aim 13, 3×16 → aim 17, 3×17 → 110 lb. |
 
-Regressions are in `tools/verify.cjs` (search "Codex comprehensive review", plus the Home Quick
-duration test). All seven fail at `d7f5029` with the reported symptoms and pass now. They cover:
-- F1: the Legs button is absent, a direct `setHomeSplit` is refused, the title, list and resaved
-  history keep `hpush`, and a history-only day after reload still reads `hpush`.
-- F2: the Gym timer survives a Home discard, Home's own timer is cleared, and a legacy unowned
-  timer is kept.
-- F3: a Home-only CSV, mixed Gym + Home + Run, escaping, the Runs CSV unchanged, and the report.
-- F4: bars on a Home-only day and on a same-day Gym + Home, with the sum equal to the total, plus kg.
-- F5: level, seconds and a loaded set after save → reload, through the real detail modal.
-- F6: all four day types.
-- Duration: all 96 Home Quick combinations land within 30–45 min, each with ≥ 3 exercises.
+`npm test`: 267 PASS, 0 failures, 0 browser errors.
 
-## 6f. Codex re-review 6 of `07be11e`: fixed
+## 15. Codex round 7 on `83e4b81`: fixed (don't re-report unless still broken)
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| R1 (P2) | Exercise charts read gym history only: a Home exercise's chart said "No data yet", and a mixed history showed only gym data | `openExChart(name, type)` charts one location: the history-detail button passes its entry's type (`data-ty`), and Today defaults to the tab on screen. Locations are never mixed, which keeps the per-location progression contract. The title says "· HOME" and the stats say "Sessions at home / at the gym". Level gear charts its level (tab "Level"), timed holds chart seconds (tab "Seconds"), and unloaded work opens on Reps. The Volume tab is hidden where it means nothing. The empty state names the location. |
-| R2 (P3) | The LAST line showed `0x15` / `0x30` for level gear and holds | The LAST line uses `fmtLoggedSet` for level, hold and unloaded sets ("Level 5 × 15 reps", "30 sec", "12 reps"). Loaded sets keep the compact `40x10`. |
-| copy | Tone said "most time-efficient"; the Refalo wording implied exactly 1–3 RIR; two volume labels said "total" / "lifetime" while counting gym only | Changed to "a time-efficient option" and "non-failure training". The labels now read "Total gym volume lifted" and "lifetime gym volume". Gym-only scope is kept deliberately. |
+All fixes below are covered by the test "Codex round 7: template links on pairs, combined Repeat Last, add beside a swap, above-range aims".
 
-Regressions are in `tools/verify.cjs` (search "Codex re-review 6"). Both fail at `07be11e` and pass now:
-- R1:
-  - The real Home save → reload → the history detail's actual chart button.
-  - The same exercise name in gym and home history, charted separately.
-  - The Home tab's default location.
-  - Level and seconds charts.
-- R2: level, unloaded hold, unloaded reps and a loaded set on a later Home day, plus the loaded-hold format.
+| # | Fix |
+| --- | --- |
+| R7-1 | **Pair links are dropped on every live render.** `dropPairSupersets` removes any superset link that touches a same-machine movement, from a template or older data. Other links and set data are kept, and `reconcilePairOrder` then rejoins the pair. It runs in `buildGym` and in `ensurePairPartnersInSession`. |
+| R7-2 | **Repeat Last reuses the pair for a combined entry.** An old combined-machine log only adds a movement that is missing, whose partner then joins it. It never adds a combined card, and it prefills neither movement, because the log doesn't say which one used the load. |
+| R7-3 | **An add always shows.** If the rebuilt workout still lacks the added exercise (its list was kept as-is, for example by a pending swap), `addExerciseToToday` appends it directly. The pair partner follows, and the unrelated swap stays. |
+| R7-4 | **Above-range aims use the weakest set.** The coarse-stack rep step is the weakest completed set plus one. A hard (RPE 9.5+) or missed session above the range is capped at `repsToEarnLoad`, not the range top: 13/12/15 gives 13, 14s at RPE 9.5 hold at 14, and 13/13/14 against a 14 aim gives 14. |
 
-The F1 clarification from that review is accepted as is: deleting a saved entry unlocks a live day's
-Home split, but a past day whose session still holds logged sets stays locked (the snapshot policy).
+`npm test`: 268 PASS, 0 failures, 0 browser errors.
 
-## 6g. Codex re-review 7 of `441169f`: fixed
+## 16. Codex round 8 on `d1268aa`: fixed (don't re-report unless still broken)
 
-| # | Finding | Fix |
-| --- | --- | --- |
-| R3 (P2, regression) | A level set saved with a blank level was charted as Level 0, and the Reps tab kept level stats | `drawExChart` builds one series per metric:<br>• Level: only sets with a finite positive level, so a session without one is skipped. If no session has a level, the chart says so and points to Reps.<br>• Weight and Reps: comparable `wk` sets only, as records use.<br>• Volume: every completed non-warm-up set, matching the workout's saved volume (Codex's recommendation).<br>The stats follow the active tab. |
-| B1 (P2, already on `main`) | "Best" was the last load, and Volume mode kept the weight stats | Best is the maximum of the selected metric, and Change is last minus first, for each tab. Volume stats read "N lbs vol". Holds label the third tab "Load × time" and its stats "lbs × sec". |
+All fixes below are covered by the test "Codex round 8: legacy combined card on Repeat Last, hard session at the heaviest setting".
 
-Regressions are in `tools/verify.cjs` (search "Codex re-review 7"). Both fail at `441169f` with the
-reported symptoms and pass now:
-- R3:
-  - The real `updateSet` / `toggleSet` path with a blank level → save → reload → no Level 0.
-  - A mixed history (Level 5 × 15, then a blank level × 20): Level shows 1 session with no false drop, and a click on the Reps tab shows "Best: 20 reps | +5 reps".
-- B1:
-  - A 100 → 80 lb history shows Best 100 and Change −20.
-  - The Reps tab: Best 10, +2.
-  - The Volume tab: Best 1600, −80, with the drop set included and the warm-up excluded.
+| # | Fix |
+| --- | --- |
+| R8-1 | **A legacy combined card keeps its place.** When today's started workout already holds the combined card, Repeat Last treats it like any other exercise: its logged sets stay, open rows get the old entry, and no mode cards are added. Mode cards are only added when no combined card is present. |
+| R8-2 | **Hard sessions at the heaviest setting hold their reps.** In the in-range branch, the aim cap includes the completed reps when no heavier setting exists. At 180 lb max, 3×14 with RPE 9.5 holds 180 × 14, the same as without RPE. |
 
-## 7. Judgement calls (flag if you disagree)
+`npm test`: 269 PASS, 0 failures, 0 browser errors.
 
-- PRs are per exercise and therefore shared between gym and home. Progression history is per location.
-- The vest and ankle weights start at their lightest setting. The GMWD starts conservatively from bench/OHP working weights.
-- Home sessions default to Quick (30–45 min). The user can pick Standard on the card.
-- Clusters were chosen for Build Strength. Long-term evidence shows parity with straight sets. The benefit is preserving rep quality within a session.
+## 17. Codex round 9 on `75f6c79`: fixed (don't re-report unless still broken)
 
-## 8. Known limitations / not covered by automated tests
+All fixes below are covered by the test "Codex round 9: library beside a legacy combined card, early finish at the heaviest setting".
 
-- Real iPhone behaviour: background timers, wake lock, notifications, PWA update with `pf-cache-v16`.
-- Template save/apply on the Home tab works through the shared code, but has no dedicated test.
-- `autoSwapIn` iterates `sess.gym.exercises` with `.forEach`, but it is an object. This bug predates this PR and is caught by its `try`. It was left untouched.
-- The Plan page does not show the home workout. Home is chosen on Today only.
+| # | Fix |
+| --- | --- |
+| R9-1 | **A legacy combined card occupies its station.** The library marks both modes as already in the workout while a combined card is present, and the combined listing while both modes are present. `addExerciseToToday` refuses a mode beside a combined card and leaves the card and its log alone. |
+| R9-2 | **An early finish keeps above-range reps.** The fallback for an incomplete session caps the aim at the earning count on a coarse stack, or at the completed reps at the heaviest setting, instead of the range top. At 180 lb max, three of four sets at 14 hold 180 × 14, with or without RPE 9.5. |
 
-## 9. Manual smoke test (≈10 min at 430 × 932)
+`npm test`: 270 PASS, 0 failures, 0 browser errors.
 
-1. Today (gym day): Start the timer, log one set. On the Plan page, change today's split, then return to Today. The logged set is still there and the list is new.
-2. Today → Change split three times, then back to the original. The Plan calendar's next days are unchanged from the start.
-3. Plan → focus Strength → Tone → Muscle. Today's reps, sets and specialty sets follow each time. Toggle ✨ and 🔗 independently.
-4. 🗑 End Without Saving: nothing in History, the clock is reset.
-5. Today → ➕ Add Exercise. Filter by type and body area, add one, change the focus, and check it stays.
-6. Equipment → By type / By section. Swap an exercise and use the category chips.
-7. Today → 🏠 Home. Check the split banner and GMWD per-arm hints (e.g. "Each arm: 25 + 15 · total includes 20 lbs of arms"). On level exercises, check the LEVEL input. Check the treadmill shows Brisk Walk only. Save it, then check that the History 🏠 entry exists and the gym workout is untouched.
+## 18. Codex round 10 on `e9942c9`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 10: swaps beside a legacy combined card, early finish below an over-10% step".
+
+| # | Fix |
+| --- | --- |
+| R10-1 | **A legacy combined card holds its station for swaps too.** `openSwap` leaves out both modes while a combined card sits on another slot. `doSwap` refuses a mode, or the combined listing, there. The legacy card's log and the original card are untouched. |
+| R10-2 | **"Can't earn the next setting" is treated like the heaviest setting.** `_coarseCap` (`repsToEarnLoad`) is 0 both at the top of the stack and when the next setting is over the +10 % cap. In either case the in-range and early-finish branches hold the completed reps instead of the range top. At 50 lb on a 10-lb stack, three of four sets at 14, or a hard full session at 14, both hold 50 × 14. |
+
+`npm test`: 271 PASS, 0 failures, 0 browser errors.
+
+## 19. Codex round 11 on `5d59c3a`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 11: combined original pending reset, reps climb when no weight step fits".
+
+| # | Fix |
+| --- | --- |
+| R11-1 | **A combined card waiting for reset holds both modes.** `_reservedFor` blocks either mode while a combined original is pending, so Add Exercise, swaps and Repeat Last can't add one. The undo clash check now treats a combined card and its modes as the same machine in both directions: when older data already holds a mode, reset is refused and the cards stay as they are. |
+| R11-2 | **Reps keep climbing when no weight step fits.** After a complete session that met the aim without high effort, the aim rises one rep past the weakest set, at the same load, whenever no heavier setting can be earned. That covers the top of the stack and a next setting over the +10 % cap. The ceiling is 8 past the range top (20 for General). Hard and unfinished sessions still hold (R8-2, R9-2, R10-2). This changes the old "equipment cap holds earned reps" test from 12 to 13, and it still never promises a phantom load step. |
+
+`npm test`: 272 PASS, 0 failures, 0 browser errors.
+
+## 20. Codex round 12 on `1e4dac4`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 12: Repeat Last beside a live combined card, caption at the rep ceiling".
+
+| # | Fix |
+| --- | --- |
+| R12-1 | **Repeat Last respects a live combined card.** Separate-mode history entries are skipped while a combined card of that machine is in the workout. This matches Add Exercise and Swap, and the combined card keeps its log. |
+| R12-2 | **The caption knows the rep ceiling.** `REP_AIM_OVER_TOP` (8) is shared by `getProgression` and `loadProgressCaption`, which now receives the card's aim. At the ceiling, the "heaviest setting" and "over a 10% jump" captions say "automatic progression holds at N reps" instead of "keep adding reps". |
+
+`npm test`: 273 PASS, 0 failures, 0 browser errors.
+
+## 21. Codex round 13 on `523a43c`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 13: Repeat Last keeps edited set counts, re-plan keeps a logged combined card".
+
+| # | Fix |
+| --- | --- |
+| R13-1 | **Repeat Last keeps an edited set count.** With `workSetOverride` set, only that many work rows are filled from history and none are added. Completed rows stay untouched. |
+| R13-2 | **A re-plan keeps a logged legacy combined card.** On a live re-plan (length, focus, split or gym change), a combined card with logged work stays in the new plan as a normal (not carried) card, in place of its two modes. A mode is only kept if it was already worked. The card's logged sets are preserved, and its open rows follow the new prescription. |
+
+`npm test`: 274 PASS, 0 failures, 0 browser errors.
