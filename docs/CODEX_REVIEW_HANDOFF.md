@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 270 PASS, 0 failures, 0 browser errors. Rounds 1–9 are fixed (§9–§17). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 271 PASS, 0 failures, 0 browser errors. Rounds 1–10 are fixed (§9–§18). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -337,3 +337,14 @@ All fixes below are covered by the test "Codex round 9: library beside a legacy 
 | R9-2 | **An early finish keeps above-range reps.** The fallback for an incomplete session caps the aim at the earning count on a coarse stack, or at the completed reps at the heaviest setting, instead of the range top. At 180 lb max, three of four sets at 14 hold 180 × 14, with or without RPE 9.5. |
 
 `npm test`: 270 PASS, 0 failures, 0 browser errors.
+
+## 18. Codex round 10 on `e9942c9`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 10: swaps beside a legacy combined card, early finish below an over-10% step".
+
+| # | Fix |
+| --- | --- |
+| R10-1 | **A legacy combined card holds its station for swaps too.** `openSwap` leaves out both modes while a combined card sits on another slot. `doSwap` refuses a mode, or the combined listing, there. The legacy card's log and the original card are untouched. |
+| R10-2 | **"Can't earn the next setting" is treated like the heaviest setting.** `_coarseCap` (`repsToEarnLoad`) is 0 both at the top of the stack and when the next setting is over the +10 % cap. In either case the in-range and early-finish branches hold the completed reps instead of the range top. At 50 lb on a 10-lb stack, three of four sets at 14, or a hard full session at 14, both hold 50 × 14. |
+
+`npm test`: 271 PASS, 0 failures, 0 browser errors.

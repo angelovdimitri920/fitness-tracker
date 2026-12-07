@@ -369,3 +369,8 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 
 - **A workout started before the update** that still holds the old combined hip-machine card won't take either separate hip movement from the library beside it.
 - **Ending early at the heaviest setting** keeps the reps the completed sets reached. The session still doesn't count toward progression.
+
+### December 6, 2026 (later): Codex review round 10 on PR #13
+
+- **The old combined fly-machine card** in a workout started before the update also blocks swapping another card to either fly movement.
+- **When the next weight setting is more than a 10 % jump**, an early finish or a very hard session keeps the reps already reached (for example 50 lb × 14), the same as at the heaviest setting. This matches the card's "keep adding reps" advice.

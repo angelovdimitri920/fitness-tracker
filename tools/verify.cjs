@@ -2247,6 +2247,30 @@ let server, browser;
       }
       gym.loading=keep;
     });
+    test('Codex round 10: swaps beside a legacy combined card, early finish below an over-10% step', () => {
+      const pd='Pec Deck / Fly Machine', rd='Pec Fly / Rear Delt (Rear)', combo='Rear Delt / Pec Fly Machine';
+      // R10-1: a logged legacy combined card keeps its station from swaps on other cards.
+      let k=liveReset('upper'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      const other=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      check(other>=0,'fixture: no plain slot');
+      g.exList=g.exList.filter(e=>!machinePairOf(e.n)).concat([{n:combo,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1, oi=g.exList.findIndex(e=>!machinePairOf(e.n)&&!isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight');
+      g.exercises[ci]={sets:[{type:'wk',weight:'90',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      openSwap(oi,g.exList[oi].n); const offered=(el('swapList')._list||[]).map(e=>e.n); closeModal('swapModal');
+      check(!offered.includes(pd)&&!offered.includes(rd),'swap offered a mode beside a legacy card');
+      doSwap(oi,pd,'Chest'); doSwap(oi,combo,'Chest');
+      check(names(g).join('|')===before&&g.exercises[ci].sets[0].done,'swap added a mode beside a legacy card: '+names(g));
+      // R10-2: an early finish holds above-range reps when the next setting is over the 10% cap.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      const sets=[14,14,14].map(n=>({...set(50,n),targetReps:14,repTop:12})).concat([{...set(50,14),done:false,targetReps:14,repTop:12}]);
+      const x={...history('2026-09-29',sets,le),trainingFocus:'general'}; Object.assign(x.exercises[0],{targetReps:14,plannedWorkSets:4});
+      S.history=[x]; let p=getProgression(le,10,4,1); check(p.weight===50&&p.reps===14,'early finish at 50: '+JSON.stringify(p));
+      S.history=[{...x,exercises:[{...x.exercises[0],sets:sets.map((s,i)=>i===0?{...s,rpe:9.5}:s).slice(0,3)}]}]; p=getProgression(le,10,3,1);
+      check(p.weight===50&&p.reps===14,'hard full session at 50: '+JSON.stringify(p));
+      gym.loading=keep;
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();

@@ -4860,7 +4860,8 @@ if(lastSession){
     // session holds or builds from its own reps instead of falling back to the range top.
     // At the equipment's heaviest setting the reps already done are held, never cut back to
     // the range top (Codex R8-2).
-    var _atMax=lastW>0&&!hasHeavierSetting(exName,lastW)?_min:0;
+    // Also when the next setting can't be earned at all (over a 10% jump, Codex R10-2).
+    var _atMax=lastW>0&&!_coarseCap?_min:0;
     var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap,_atMax),lastSession.highEffort?_min:_min+1));
     if(_aim>_min) return {weight:lastW,reps:_aim,sets:targetSets,badge:'prog',
       msg:_min>=rule.floor?'+1 rep':'build to '+rule.floor+'+ reps'};
@@ -4871,7 +4872,8 @@ if(lastSession){
   // above the range ceiling — dropping them would be a step backwards.
   // An unfinished session keeps the reps its completed sets reached when they sit above the
   // range at the heaviest setting or on a coarse stack (Codex R9-2); it just doesn't progress.
-  var _holdCap=Math.max(rule.ceil,_coarseCap,lastW>0&&!hasHeavierSetting(exName,lastW)?lastR:0);
+  // _coarseCap is 0 both at the heaviest setting and when the next one is over the +10 % cap.
+  var _holdCap=Math.max(rule.ceil,_coarseCap,lastW>0&&!_coarseCap?lastR:0);
   var nextReps=lastSession.editedReps?lastR:lastSession.ceilingHit?Math.max(rule.floor,lastR):Math.max(rule.floor,Math.min(_holdCap,lastR));
   return {weight:lastW,reps:nextReps,sets:targetSets,badge:'prev',msg:'previous work sets'};
 }
@@ -9372,6 +9374,10 @@ function matchesExerciseChoice(ex,q){
 function openSwap(idx,name){
   var gym=getActiveGym(), g=getMG(name), stations=exerciseStations(name,gym.equipment);
   var used=new Set((getRenderedExList(dKey(vDate))||[]).filter(function(_,i){return i!==idx;}).map(function(ex){return ex.n;}));
+  // A legacy combined card on another slot holds its station: neither mode is offered (Codex R10-1).
+  SAME_MACHINE_PAIRS.forEach(function(p){
+    if(p.combined.some(function(n){return used.has(n);})) p.modes.forEach(function(n){used.add(n);});
+  });
   var list=allLibraryExercises().filter(function(e){
     if(e.n===name||e.cat==='cardio'||used.has(e.n)) return false;
     var candidateStations=exerciseStations(e.n,gym.equipment);
@@ -9701,6 +9707,10 @@ function doSwap(idx,name,target){
   var k=dKey(vDate), gym=GS(k), rendered=getRenderedExList(k)||[];
   // A combined listing is two movements: swap to the first one available; its partner follows.
   var _cmp=!isHomeMode(k)&&machinePairOf(name);
+  // A legacy combined card on another slot holds the station (Codex R10-1).
+  if(_cmp&&rendered.some(function(e,i){return i!==idx&&_cmp.pair.combined.indexOf(e.n)>=0;})){
+    showToast('That machine is already in this workout');return;
+  }
   if(_cmp&&_cmp.combined){
     var _mode=_cmp.pair.modes.find(function(m){return isExerciseAvailable(m,getActiveGym().equipment)&&!rendered.some(function(e,i){return i!==idx&&e.n===m;});});
     // Both movements are already in the workout: the combined listing adds nothing.
