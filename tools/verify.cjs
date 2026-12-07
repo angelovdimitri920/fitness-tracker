@@ -2181,7 +2181,7 @@ let server, browser;
       const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
       check(machinePairOf(hc)&&machinePairOf(hc).combined,'fixture: '+hc+' is not a combined listing');
       k=liveReset('lower'); S.weekFocus='general';
-      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); g=GS(k);
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout(); g=GS(k);
       check(names(g).includes(ad)&&names(g).includes(ab),'fixture: lower lacks the hip pair: '+names(g));
       const before=names(g).join('|'), adW=JSON.stringify(g.exercises[names(g).indexOf(ad)].sets.map(s=>s.weight));
       Object.assign(g.exercises[0].sets[0],{weight:'135',reps:'8',done:true}); buildTodayWorkout();
@@ -2210,7 +2210,7 @@ let server, browser;
       const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
       // R8-1: a started workout holding the old combined card keeps it and gets no mode cards.
       let k=liveReset('lower'); S.weekFocus='general';
-      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); let g=GS(k);
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout(); let g=GS(k);
       const lg=g.exList.findIndex(e=>e.n===ad||e.n===ab); check(lg>=0,'fixture: no hip mode');
       // Recreate a pre-update snapshot: one combined card with logged work, no mode cards.
       g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
@@ -2832,6 +2832,48 @@ let server, browser;
       const t=g.exercises[held].sets.find(s=>s.spec).type;
       buildTodayWorkout(); g=S.sessions[k2].gym;
       check(g.specPlan.slots[t]===g.exList[held].n,'legacy session re-decided its extras');
+      _advSuggestEnabled=false;
+    });
+    test('a workout started on the previous build keeps every extra it shows', () => {
+      // Previous build after "skip push-down, remove Pec Deck's drop set, unskip": Pec Deck
+      // shows rest-pause and carries a drop-set removal marker; the push-down shows the drop set.
+      const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+      let g=S.sessions[k].gym; const a=g.exList.length-2, b=g.exList.length-1;
+      Object.values(g.exercises).forEach(d=>{d.sets=d.sets.filter(s=>!s.spec);delete d.specRemoved;});
+      g.exercises[a].sets.push({weight:'',reps:'',done:false,type:'rp',spec:true,auto:true,autoR:true}); g.exercises[a].specRemoved='ds';
+      g.exercises[b].sets.push({weight:'',reps:'',done:false,type:'ds',spec:true,auto:true,autoR:true});
+      delete g.specPlan; saveS(); buildTodayWorkout(); g=S.sessions[k].gym;
+      check(g.exercises[a].sets.some(s=>s.spec&&s.type==='rp'),'rest-pause lost on '+g.exList[a].n);
+      check(g.exercises[b].sets.some(s=>s.spec&&s.type==='ds'),'visible drop set removed from '+g.exList[b].n);
+      check(g.exList.every((e,i)=>i===a||i===b||!g.exercises[i].sets.some(s=>s.spec)),'an extra appeared elsewhere');
+      _advSuggestEnabled=false;
+    });
+    test('an unstarted workout that loses an exercise on its own still gets its extras', () => {
+      let tried=0;
+      for(const split of ['pull','upper','lower','push']){
+        const k=liveReset(split); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+        let g=S.sessions[k].gym; const count=g=>g.exList.reduce((t,e,i)=>t+(g.exercises[i].sets||[]).filter(s=>s.spec).length,0);
+        const before=count(g);
+        const i=g.exList.findIndex((e,j)=>g.exercises[j].sets.some(s=>s.spec)&&!machinePairOf(e.n)&&EXERCISE_CATALOGUE.some(c=>c.items.some(x=>x.n===e.n)));
+        if(i<0) continue; const name=g.exList[i].n, cat=EXERCISE_CATALOGUE.find(c=>c.items.some(x=>x.n===name));
+        S.enabledExercises=S.enabledExercises||{}; S.enabledExercises[cat.id+'::'+name]=false; buildTodayWorkout(); g=S.sessions[k].gym;
+        if(g.exList.some(e=>e.n===name)) continue; tried++;
+        check(count(g)===before,split+': disabling '+name+' left '+count(g)+' extras (was '+before+')');
+      }
+      check(tried>0,'no exercise could be disabled');
+      _advSuggestEnabled=false;
+    });
+    test('after a new length or focus, a logged extra stays and the new plan gets its own extras', () => {
+      for(const change of [()=>{setIntensity('quick');setIntensity('standard');},()=>{setWeeklyFocus('power');setWeeklyFocus('general');},()=>setWeeklyFocus('power')]){
+        const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+        let g=S.sessions[k].gym; const i=g.exList.findIndex((e,j)=>g.exercises[j].sets.some(s=>s.spec)); const name=g.exList[i].n;
+        const sp=g.exercises[i].sets.find(s=>s.spec); sp.weight='50'; sp.reps='10'; sp.done=true; saveS();
+        change(); buildTodayWorkout(); g=S.sessions[k].gym;
+        const j=g.exList.findIndex(e=>e.n===name); check(j>=0&&g.exercises[j].sets.some(s=>s.spec&&s.done),'logged extra lost');
+        const want=SPECIALTY_BY_FOCUS[getWorkoutFocus(k)].map(r=>r.type);
+        const open=g.exList.map((e,x)=>(g.exercises[x].sets||[]).filter(s=>s.spec&&!s.done).map(s=>s.type)).flat();
+        check(open.length>0&&open.every(t=>want.includes(t)),'new plan has no extras of its own: '+JSON.stringify(open)+' want '+want);
+      }
       _advSuggestEnabled=false;
     });
     test('program days keep their built-in core, arm and glute work at Standard', () => {

@@ -5068,10 +5068,10 @@ function getLastExSession(exName, overrideFocus, curLead, minSets){
 }
 
 // Built-in add-on slots (p:1.5, December 2026): each program day keeps its core, arm or
-// glute movement right after the main lifts (Upper: triceps + biceps; Lower: hip machine +
+// glute movement right after the main lifts (Upper: triceps + biceps; Lower: hip thrust +
 // core; Push: triceps + core; Pull: biceps + core; Full Body: core). The athlete rarely ran
 // the separate Core / Arms / Glutes days, so these are no longer the first slots cut for time.
-var WTPL={upper:{focus:'Upper Body',exercises:[{n:'Bench Press (Barbell)',t:'Chest · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Cable Low Row',t:'Back · Biceps',sets:4,reps:10,rest:75,p:1},{n:'Lat Pull-Down Machine',t:'Lats · Biceps',sets:3,reps:12,rest:60,p:1},{n:'Incline Dumbbell Press',t:'Upper Chest · Shoulders',sets:3,reps:10,rest:75,p:2},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:1.5},{n:'Dumbbell Bicep Curls',t:'Biceps',sets:3,reps:12,rest:60,p:1.5}],cardio:[{n:'Stair Stepper',dur:20,tgt:'Moderate pace, level 6-9  --  steady-state cardio finisher, elevates heart rate without upper body fatigue'}]},lower:{focus:'Lower Body',exercises:[{n:'Barbell Back Squat',t:'Quads · Glutes',sets:4,reps:6,rest:120,p:1},{n:'Dumbbell Reverse Lunge',t:'Quads · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Romanian Deadlift (Dumbbell)',t:'Hamstrings · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Leg Extension Machine',t:'Quads',sets:3,reps:15,rest:60,p:2},{n:'Seated Leg Curl Machine',t:'Hamstrings',sets:3,reps:15,rest:60,p:2},{n:'Calf Extension Machine',t:'Calves',sets:4,reps:15,rest:45,p:2},{n:'Hip Abductor / Adductor Machine',t:'Glutes · Inner/Outer Thigh',sets:3,reps:15,rest:45,p:1.5},{n:'Abdominal Crunch Machine',t:'Core',sets:3,reps:15,rest:45,p:1.5}],cardio:[{n:'Fan Bike (HIIT)',dur:15,tgt:'20s on / 40s off x15'}]},fullbody:{focus:'Full Body',exercises:[
+var WTPL={upper:{focus:'Upper Body',exercises:[{n:'Bench Press (Barbell)',t:'Chest · Triceps',sets:4,reps:8,rest:90,p:1},{n:'Cable Low Row',t:'Back · Biceps',sets:4,reps:10,rest:75,p:1},{n:'Lat Pull-Down Machine',t:'Lats · Biceps',sets:3,reps:12,rest:60,p:1},{n:'Incline Dumbbell Press',t:'Upper Chest · Shoulders',sets:3,reps:10,rest:75,p:2},{n:'Pec Fly / Rear Delt (Rear)',t:'Rear Deltoids',sets:3,reps:15,rest:60,p:2},{n:'Cable Tricep Push-Down',t:'Triceps',sets:3,reps:12,rest:60,p:1.5},{n:'Dumbbell Bicep Curls',t:'Biceps',sets:3,reps:12,rest:60,p:1.5}],cardio:[{n:'Stair Stepper',dur:20,tgt:'Moderate pace, level 6-9  --  steady-state cardio finisher, elevates heart rate without upper body fatigue'}]},lower:{focus:'Lower Body',exercises:[{n:'Barbell Back Squat',t:'Quads · Glutes',sets:4,reps:6,rest:120,p:1},{n:'Dumbbell Reverse Lunge',t:'Quads · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Romanian Deadlift (Dumbbell)',t:'Hamstrings · Glutes',sets:3,reps:10,rest:90,p:1},{n:'Leg Extension Machine',t:'Quads',sets:3,reps:15,rest:60,p:2},{n:'Seated Leg Curl Machine',t:'Hamstrings',sets:3,reps:15,rest:60,p:2},{n:'Calf Extension Machine',t:'Calves',sets:4,reps:15,rest:45,p:2},{n:'Hip Abductor / Adductor Machine',t:'Inner/Outer Thigh',sets:3,reps:15,rest:45,p:3},{n:'Hip Thrust Machine',t:'Glutes · Hamstrings',sets:3,reps:12,rest:75,p:1.5},{n:'Abdominal Crunch Machine',t:'Core',sets:3,reps:15,rest:45,p:1.5}],cardio:[{n:'Fan Bike (HIIT)',dur:15,tgt:'20s on / 40s off x15'}]},fullbody:{focus:'Full Body',exercises:[
 {n:'Smith Machine Squat',t:'Quads · Glutes',sets:3,reps:10,rest:120,p:1},
 {n:'Chest Press Machine',t:'Chest · Triceps',sets:3,reps:10,rest:120,p:1},
 {n:'Romanian Deadlift (Dumbbell)',t:'Hamstrings · Glutes',sets:3,reps:10,rest:120,p:1},
@@ -9878,7 +9878,7 @@ function dropSwapPartners(k,g,idx){
 // Swap records are keyed by list index: a replaced plan takes all of them with it.
 // Called wherever the whole exercise list is rebuilt (re-plan, intensity, template, reset),
 // which is also when today's specialty assignments are decided afresh.
-function clearSwapState(g){ if(!g) return; g.swapOriginals={}; g.swapOriginalData={}; g.swapLinked={}; g.swapPairAdded={}; delete g.specPlan; }
+function clearSwapState(g){ if(!g) return; g.swapOriginals={}; g.swapOriginalData={}; g.swapLinked={}; g.swapPairAdded={}; g.specPlan={key:null}; }
 // Is this slot part of a machine-pair swap that can still be undone?
 function _inPairSwap(g,i){
   if(!g) return false;
@@ -28604,19 +28604,45 @@ function planSpecialtySets(exs,focus,intensity,exData){
 // (split / focus / intensity / gym change, template, reset — clearSwapState) re-decides.
 function specialtyAssignments(k,sess,exs,focus,intensity){
   var key=sessionPlanKey(k), sp=sess.specPlan;
-  if(sp&&sp.key===key&&sp.slots) return sp.slots;
-  var slots={}, found=false;
-  // A session started before assignments were stored: keep what its cards already show
-  // (an extra, or one the athlete removed) rather than re-deciding over their edits.
-  exs.forEach(function(ex,i){
-    var d=sess.exercises&&sess.exercises[i]; if(!d||!ex) return;
-    (d.sets||[]).forEach(function(x){ if(x&&x.spec&&x.type&&!slots[x.type]){ slots[x.type]=ex.n; found=true; } });
-    if(d.specRemoved&&!slots[d.specRemoved]){ slots[d.specRemoved]=ex.n; found=true; }
-  });
-  if(!found){
-    var plan=planSpecialtySets(exs,focus,intensity,sess.exercises);
-    Object.keys(plan).forEach(function(i){ if(exs[i]) slots[plan[i]]=exs[i].n; });
+  var slots={}, taken={};
+  function claim(type,i){ if(!slots[type]&&!taken[i]&&exs[i]){ slots[type]=exs[i].n; taken[i]=1; } }
+  if(sp&&sp.key===key&&sp.slots){
+    // An unstarted workout re-selects its exercises on every build (an exercise disabled,
+    // equipment edited), so an assigned exercise can leave the list without any card
+    // action. Only that technique is placed again; one the athlete swapped away stays gone.
+    var swappedAway=Object.keys(sess.swapOriginals||{}).map(function(i){ return (sess.swapOriginals[i]||{}).n; });
+    var lost=Object.keys(sp.slots).filter(function(type){
+      var n=sp.slots[type];
+      return !exs.some(function(ex){ return ex&&ex.n===n&&!ex.carried; })&&swappedAway.indexOf(n)<0;
+    });
+    if(!lost.length) return sp.slots;
+    Object.keys(sp.slots).forEach(function(type){
+      if(lost.indexOf(type)>=0) return;
+      slots[type]=sp.slots[type];
+      var i=exs.findIndex(function(ex){ return ex&&ex.n===sp.slots[type]; }); if(i>=0) taken[i]=1;
+    });
+    var again=planSpecialtySets(exs,focus,intensity,sess.exercises);
+    Object.keys(again).forEach(function(i){ if(lost.indexOf(again[i])>=0) claim(again[i],Number(i)); });
+    sess.specPlan={key:key,slots:slots};
+    return slots;
   }
+  // A session started before assignments were stored (no specPlan at all): keep what its
+  // cards show. Visible extras first, on every card, so another card's old removal marker
+  // can't claim a technique still on screen; then a removal retires its type on its card.
+  // A new plan (specPlan cleared by clearSwapState, or a different key) starts fresh:
+  // logged extras stay on their cards, and the new focus / length gets its own extras.
+  if(!sp){
+    exs.forEach(function(ex,i){
+      var d=sess.exercises&&sess.exercises[i]; if(!d||!ex||ex.carried) return;
+      (d.sets||[]).forEach(function(x){ if(x&&x.spec&&x.type) claim(x.type,i); });
+    });
+    exs.forEach(function(ex,i){
+      var d=sess.exercises&&sess.exercises[i]; if(!d||!ex||ex.carried) return;
+      if(d.specRemoved&&!slots[d.specRemoved]){ slots[d.specRemoved]=ex.n; taken[i]=1; }
+    });
+  }
+  var plan=planSpecialtySets(exs,focus,intensity,sess.exercises);
+  Object.keys(plan).forEach(function(i){ claim(plan[i],Number(i)); });
   sess.specPlan={key:key,slots:slots};
   return slots;
 }
