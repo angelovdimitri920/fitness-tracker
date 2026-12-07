@@ -2318,6 +2318,28 @@ let server, browser;
       }
       gym.loading=keep;
     });
+    test('Codex round 13: Repeat Last keeps edited set counts, re-plan keeps a logged combined card', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R13-1: a one-set edit survives Repeat Last.
+      let k=liveReset('upper'); S.weekFocus='general'; buildTodayWorkout(); let g=GS(k);
+      const bi=g.exList.findIndex(e=>isMainStrengthMovement(e.n)&&getExType(e.n)!=='bodyweight'); check(bi>=0,'fixture: no main lift');
+      const bn=g.exList[bi].n;
+      S.history=[{...history('2026-09-29',[set(135,8),set(135,8),set(135,8)],bn),split:getEffTpl(k)}];
+      const wk=()=>g.exercises[bi].sets.map((s,i)=>i).filter(i=>isStraightWorkSet(g.exercises[bi].sets[i]));
+      while(wk().length>1) removeExtraSet(bi,wk().pop()); buildTodayWorkout();
+      check(wk().length===1,'fixture: removal');
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(wk().length===1&&g.exercises[bi].sets[wk()[0]].weight==='135','Repeat Last restored removed sets: '+wk().length);
+      // R13-2: a length change keeps the logged combined card and adds no mode cards.
+      k=liveReset('lower'); S.weekFocus='general'; buildTodayWorkout(); g=GS(k);
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); g.intensity='full'; buildTodayWorkout(); g=GS(k);
+      const hi=names(g).indexOf(hc);
+      check(hi>=0&&!names(g).includes(ad)&&!names(g).includes(ab),'re-plan scheduled modes beside a logged combined card: '+names(g));
+      check(hi>=0&&!g.exList[hi].carried&&g.exercises[hi].sets.some(s=>s.done&&s.weight==='150'),'combined card or its log lost: '+JSON.stringify(g.exList[hi]));
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();

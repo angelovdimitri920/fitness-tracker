@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 273 PASS, 0 failures, 0 browser errors. Rounds 1–12 are fixed (§9–§20). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 274 PASS, 0 failures, 0 browser errors. Rounds 1–13 are fixed (§9–§21). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -370,3 +370,14 @@ All fixes below are covered by the test "Codex round 12: Repeat Last beside a li
 | R12-2 | **The caption knows the rep ceiling.** `REP_AIM_OVER_TOP` (8) is shared by `getProgression` and `loadProgressCaption`, which now receives the card's aim. At the ceiling, the "heaviest setting" and "over a 10% jump" captions say "automatic progression holds at N reps" instead of "keep adding reps". |
 
 `npm test`: 273 PASS, 0 failures, 0 browser errors.
+
+## 21. Codex round 13 on `523a43c`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 13: Repeat Last keeps edited set counts, re-plan keeps a logged combined card".
+
+| # | Fix |
+| --- | --- |
+| R13-1 | **Repeat Last keeps an edited set count.** With `workSetOverride` set, only that many work rows are filled from history and none are added. Completed rows stay untouched. |
+| R13-2 | **A re-plan keeps a logged legacy combined card.** On a live re-plan (length, focus, split or gym change), a combined card with logged work stays in the new plan as a normal (not carried) card, in place of its two modes. A mode is only kept if it was already worked. The card's logged sets are preserved, and its open rows follow the new prescription. |
+
+`npm test`: 274 PASS, 0 failures, 0 browser errors.

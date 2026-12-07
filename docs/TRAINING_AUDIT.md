@@ -387,3 +387,8 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
 
 - **Repeat Last** skips the separate hip-machine entries while the old combined hip card is in today's workout.
 - **At the automatic rep ceiling** (8 past the range top, 20 for General), the card says progression holds there instead of "keep adding reps".
+
+### December 6, 2026 (later): Codex review round 13 on PR #13
+
+- **Repeat Last** fills only the sets left after the athlete removes some, so the edited set count stands.
+- **Changing workout length** (or focus, split or gym) keeps the old combined hip-machine card when it has logged work, and doesn't add the two separate hip machines beside it.

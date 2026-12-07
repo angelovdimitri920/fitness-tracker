@@ -7361,6 +7361,21 @@ if((_started||hasLogged||hasSwaps||isSessionComplete(k))&&sess.exList&&sess.exLi
     if(_replan){
       // Exercises already worked on that the new plan does not include stay at the top,
       // finished as they are, so nothing logged is lost or relabelled.
+      // A logged legacy combined card stays the station's card in the new plan; its two
+      // modes are not scheduled beside it unless they were already worked (Codex R13-2).
+      var _loggedAt=function(oi){ var d=oldData[oi]; return !!d&&(hasCompletedWarmup(d)||(d.sets||[]).some(function(x){return x.done;})); };
+      sess.exList.forEach(function(oe,oi){
+        var mp=machinePairOf(oe.n); if(!mp||!mp.combined||!_loggedAt(oi)) return;
+        var pos=exs.findIndex(function(e){return mp.pair.modes.indexOf(e.n)>=0;});
+        exs=exs.filter(function(e){
+          if(mp.pair.modes.indexOf(e.n)<0) return true;
+          var o=sess.exList.findIndex(function(x){return x.n===e.n;}); return o>=0&&_loggedAt(o);
+        });
+        if(!exs.some(function(e){return e.n===oe.n;})){
+          var kept=Object.assign({},oe); delete kept.carried;
+          exs.splice(pos>=0?Math.min(pos,exs.length):exs.length,0,kept);
+        }
+      });
       var _carried=[];
       sess.exList.forEach(function(oe,oi){
         var d=oldData[oi];
@@ -31350,7 +31365,8 @@ function repeatLastSession(){
       var exD=sess.exercises[ei];
       var prior=exLog.sets.filter(function(s){return isStraightWorkSet(s)&&validCompletedSet(s);});
       var rows=exD.sets.filter(isStraightWorkSet);
-      var max=workSetRange(sess.exList[ei],getWorkoutFocus(k))[1];
+      // A set count the athlete edited for today stays: fill only the rows it left (Codex R13-1).
+      var max=exD.workSetOverride||workSetRange(sess.exList[ei],getWorkoutFocus(k))[1];
       prior.slice(0,max).forEach(function(s,si){
         var row=rows[si];
         if(!row){row={type:'wk',done:false};exD.sets.push(row);}
