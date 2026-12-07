@@ -5,7 +5,7 @@
 
 **PR:** https://github.com/angelovdimitri920/fitness-tracker/pull/13. Base `main` @ `8e557f2`. Head `5d25033`.
 
-**Status (Dec 6, 2026):** `npm test` gives 272 PASS, 0 failures, 0 browser errors. Rounds 1–11 are fixed (§9–§19). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
+**Status (Dec 6, 2026):** `npm test` gives 273 PASS, 0 failures, 0 browser errors. Rounds 1–12 are fixed (§9–§20). Line numbers in §3 are for `5d25033` and have shifted since, so search by name.
 
 (Earlier handoffs for PR #4 and the rounds after it are in git history. This file is overwritten for each review.)
 
@@ -359,3 +359,14 @@ All fixes below are covered by the test "Codex round 11: combined original pendi
 | R11-2 | **Reps keep climbing when no weight step fits.** After a complete session that met the aim without high effort, the aim rises one rep past the weakest set, at the same load, whenever no heavier setting can be earned. That covers the top of the stack and a next setting over the +10 % cap. The ceiling is 8 past the range top (20 for General). Hard and unfinished sessions still hold (R8-2, R9-2, R10-2). This changes the old "equipment cap holds earned reps" test from 12 to 13, and it still never promises a phantom load step. |
 
 `npm test`: 272 PASS, 0 failures, 0 browser errors.
+
+## 20. Codex round 12 on `1e4dac4`: fixed (don't re-report unless still broken)
+
+All fixes below are covered by the test "Codex round 12: Repeat Last beside a live combined card, caption at the rep ceiling".
+
+| # | Fix |
+| --- | --- |
+| R12-1 | **Repeat Last respects a live combined card.** Separate-mode history entries are skipped while a combined card of that machine is in the workout. This matches Add Exercise and Swap, and the combined card keeps its log. |
+| R12-2 | **The caption knows the rep ceiling.** `REP_AIM_OVER_TOP` (8) is shared by `getProgression` and `loadProgressCaption`, which now receives the card's aim. At the ceiling, the "heaviest setting" and "over a 10% jump" captions say "automatic progression holds at N reps" instead of "keep adding reps". |
+
+`npm test`: 273 PASS, 0 failures, 0 browser errors.

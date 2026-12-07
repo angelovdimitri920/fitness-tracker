@@ -382,3 +382,8 @@ Supersedes the "Progression" bullet above for loaded lifts. Previously a weight 
   - When no heavier setting can be earned, either at the top of the stack or because the next step is over 10 %, the aim now rises one rep past the weakest set.
   - It stops 8 reps past the range top. This follows the card's "keep adding reps" advice, so a coarse machine keeps progressing (Plotkin 2022: added reps grow muscle and strength about as well as added load).
   - Hard or unfinished sessions still hold their reps.
+
+### December 6, 2026 (later): Codex review round 12 on PR #13
+
+- **Repeat Last** skips the separate hip-machine entries while the old combined hip card is in today's workout.
+- **At the automatic rep ceiling** (8 past the range top, 20 for General), the card says progression holds there instead of "keep adding reps".

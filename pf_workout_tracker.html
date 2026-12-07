@@ -3934,8 +3934,13 @@ function repsToEarnLoad(name,weight,focus,top,easy){
   }
   return 0;
 }
-function loadProgressCaption(name,weight,focus,top,workSets){
-  if(!hasHeavierSetting(name,weight)) return 'heaviest setting · keep adding reps';
+// Automatic rep progression stops this far past the range top when no load can be earned
+// (getProgression's _noLoad).
+var REP_AIM_OVER_TOP=8;
+function loadProgressCaption(name,weight,focus,top,workSets,aim){
+  // At the automatic rep ceiling the aim holds, so the card says so (Codex R12-2).
+  var _held=aim!=null&&aim>=top+REP_AIM_OVER_TOP?' · automatic progression holds at '+aim+' reps':' · keep adding reps';
+  if(!hasHeavierSetting(name,weight)) return 'heaviest setting'+_held;
   // Load only rises from a full session (summarizeWorkSets: at least MIN_WORK_SETS work sets).
   if(workSets!=null&&workSets<MIN_WORK_SETS) return 'weight goes up only with '+MIN_WORK_SETS+'+ work sets';
   var r=repsToEarnLoad(name,weight,focus,top,false);
@@ -3944,7 +3949,7 @@ function loadProgressCaption(name,weight,focus,top,workSets){
   if(r===top) return top+' on all sets → add weight'+easyNote;
   if(r) return r+' on all sets → add weight (bigger step)'+easyNote;
   var nxt=snapToLoadable(name,weight+0.01,'up');
-  return 'next setting ('+toDisplayWeight(nxt)+' '+getWeightUnit()+') is over a 10% jump · keep adding reps'+easyNote;
+  return 'next setting ('+toDisplayWeight(nxt)+' '+getWeightUnit()+') is over a 10% jump'+_held+easyNote;
 }
 function nextProgressionWeight(name,weight,focus,easy){
   focus=normalizeFocus(focus);
@@ -4851,7 +4856,7 @@ if(lastSession){
     // When no heavier setting can be earned (top of the stack, or the next one is over the
     // +10 % cap) reps are the only progress left: keep adding them, up to 8 past the range
     // top (Codex R11-2), as the card's "keep adding reps" says.
-    var _noLoad=lastW>0&&!_coarseCap?rule.ceil+8:0;
+    var _noLoad=lastW>0&&!_coarseCap?rule.ceil+REP_AIM_OVER_TOP:0;
     if(_weak<Math.max(rule.ceil,isHomeMode()?20:rule.ceil,_coarseCap,_noLoad))
       return {weight:lastW,reps:_weak+1,sets:targetSets,badge:'prog',msg:'+1 rep at the same load'};
   }
@@ -7590,7 +7595,7 @@ if(repRange){
     '<div class="sugg-aim" style="font-size:11px;color:var(--mu);margin-top:2px">Aim: <b style="color:var(--tx)">'+_aimN+'+ reps</b> each set · '+
     // At the equipment's top step there is no heavier load to earn: say so.
     loadProgressCaption(ex.n,Number(suggWeight)||0,getWorkoutFocus(k),repRange[1],
-      (exD.sets||[]).filter(isStraightWorkSet).length||Number(ex.sets)||MIN_WORK_SETS)+
+      (exD.sets||[]).filter(isStraightWorkSet).length||Number(ex.sets)||MIN_WORK_SETS,_aimN)+
     ' · 1–3 reps in reserve</div>';
 }else{
 var progressHint=lastSession&&lastSession.allCompleted&&prog.badge!=='prog'?' · meet every work-set target at the same load to progress':'';
@@ -31317,6 +31322,8 @@ function repeatLastSession(){
       // A combined card already in this workout (one started before the update, Codex R8-1)
       // keeps its log: it takes the old entry like any other exercise, and no modes are added.
       var _cm=machinePairOf(exLog.name);
+      // A live combined card holds its station: a separate-mode entry is skipped (Codex R12-1).
+      if(_cm&&!_cm.combined&&sess.exList.some(function(ex){return _cm.pair.combined.indexOf(ex.n)>=0;})) return;
       if(_cm&&_cm.combined&&sess.exList.every(function(ex){return ex.n!==exLog.name;})){
         var _miss=_cm.pair.modes.filter(function(m){
           return sess.exList.every(function(ex){return ex.n!==m;})&&isExerciseAvailable(m,getActiveGym().equipment)&&isExerciseUserEnabled(m)&&!_reservedFor(sess,k,m);

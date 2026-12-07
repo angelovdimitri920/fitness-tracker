@@ -2295,6 +2295,29 @@ let server, browser;
         check(p.weight===w&&p.reps===want,w+'×'+r+': '+JSON.stringify(p)); }
       gym.loading=keep;
     });
+    test('Codex round 12: Repeat Last beside a live combined card, caption at the rep ceiling', () => {
+      const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
+      // R12-1: separate-mode history entries are skipped while a combined card holds the station.
+      let k=liveReset('lower'); S.weekFocus='general';
+      S.history=[{...history('2026-09-29',[set(90,12),set(90,12),set(90,12)],ad),split:'lower'}];
+      S.history[0].exercises.push({name:ab,sets:[set(80,12),set(80,12),set(80,12)]});
+      buildTodayWorkout(); let g=GS(k);
+      g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
+      g.exercises={}; g.exOrder=null; const ci=g.exList.length-1;
+      g.exercises[ci]={sets:[{type:'wk',weight:'150',reps:'12',done:true},{type:'wk',weight:'',reps:'',done:false},{type:'wk',weight:'',reps:'',done:false}]};
+      buildTodayWorkout(); const before=names(g).join('|');
+      window.showConfirm=(m,cb)=>cb(); repeatLastSession();
+      check(names(g).join('|')===before&&g.exercises[ci].sets[0].done,'Repeat Last added modes beside a live combined card: '+names(g));
+      // R12-2: at the automatic rep ceiling the caption says the aim holds.
+      reset(); S.weekFocus='general'; const le='Leg Extension Machine', gym=getActiveGym(), keep=gym.loading;
+      gym.loading=Object.assign({},keep,{[le]:{min:10,step:10,max:180}});
+      for(const w of [180,50]){
+        const below=loadProgressCaption(le,w,'general',12,3,15), at=loadProgressCaption(le,w,'general',12,3,20);
+        check(/keep adding reps/.test(below)&&!/holds/.test(below),w+' below ceiling: '+below);
+        check(/automatic progression holds at 20 reps/.test(at)&&!/keep adding/.test(at),w+' at ceiling: '+at);
+      }
+      gym.loading=keep;
+    });
     test('the workout picked in the switcher is highlighted green', () => {
       const k=liveReset('upper'); vDate=new Date(); vDate.setHours(12,0,0,0); S.dayConfig={}; S.dayConfig[dKey(vDate)]={type:'gym',split:'upper'}; buildTodayWorkout();
       const confirm=showConfirm; showConfirm=()=>{}; openSplitSwitcher();
