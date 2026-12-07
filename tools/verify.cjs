@@ -2868,6 +2868,22 @@ let server, browser;
       const i=g.exList.findIndex(e=>e.n===n); if(i<0) return; const d=g.exercises[i]||{sets:[]};
       check(d.skipped||d.specRemoved===t||d.sets.some(x=>x.spec&&x.type===t),ctx+': '+t+' assigned to '+n+' but not shown');
     });
+    test('a Quick day that loses the exercise holding its extra still gets one extra', () => {
+      let tried=0;
+      for(let off=0;off<6;off++){
+        const k0=liveReset('lower'); const k=addDaysK(k0,off); vDate=new Date(k+'T12:00:00'); S.dayConfig={}; S.dayConfig[k]={type:'gym',split:'lower'};
+        S.weekFocus='power'; _advSuggestEnabled=true; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'quick'}}; buildTodayWorkout();
+        let g=S.sessions[k].gym; const count=g=>g.exList.reduce((t,e,i)=>t+(g.exercises[i].sets||[]).filter(s=>s.spec).length,0);
+        const before=count(g), i=g.exList.findIndex((e,j)=>g.exercises[j].sets.some(s=>s.spec)); if(i<0) continue;
+        const name=g.exList[i].n, cat=EXERCISE_CATALOGUE.find(c=>c.items.some(x=>x.n===name)); if(!cat) continue;
+        S.enabledExercises={}; S.enabledExercises[cat.id+'::'+name]=false; buildTodayWorkout(); g=S.sessions[k].gym;
+        if(g.exList.some(e=>e.n===name)) continue; tried++;
+        check(count(g)===before,k+': disabling '+name+' left '+count(g)+' extras (was '+before+')');
+        buildTodayWorkout(); check(count(S.sessions[k].gym)===before,k+': extras changed on a later rebuild');
+      }
+      check(tried>0,'no Quick day could lose its extra exercise');
+      S.enabledExercises={}; _advSuggestEnabled=false;
+    });
     test('a new technique never lands on a card that already holds a logged extra', () => {
       const k=liveReset('upper'); S.weekFocus='muscle'; _advSuggestEnabled=true; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout();
       let g=S.sessions[k].gym; g.exList.forEach((e,i)=>{const sp=g.exercises[i].sets.find(x=>x.spec);if(sp){sp.weight='40';sp.reps='10';sp.done=true;}}); saveS();

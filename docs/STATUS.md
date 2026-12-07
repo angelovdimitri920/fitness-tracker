@@ -17,7 +17,7 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
   - Core, arm and glute slots are built into the Upper / Lower / Push / Pull / Full Body templates.
   - First-time selectorized press variants get a realistic starting weight.
 - **Details:** `docs/TRAINING_AUDIT.md`, December 7 addendum.
-- **Tests:** 281 PASS, `Browser errors: []`.
+- **Tests:** 283 PASS, `Browser errors: []`.
 - **Review tier:** high-risk (core training logic).
 
 ## Where it stopped (handoff)

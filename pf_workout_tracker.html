@@ -28628,6 +28628,10 @@ function specialtyAssignments(k,sess,exs,focus,intensity){
     markLogged();
     var again=planSpecialtySets(exs,focus,intensity,sess.exercises,taken);
     Object.keys(again).forEach(function(i){ if(lost.indexOf(again[i])>=0) claim(again[i],Number(i)); });
+    // The re-plan may pick a different technique (Quick allows one, and the rule order
+    // turns with the date): the day still gets as many extras as it had.
+    var had=Object.keys(sp.slots).length;
+    Object.keys(again).forEach(function(i){ if(Object.keys(slots).length<had) claim(again[i],Number(i)); });
     sess.specPlan={key:key,slots:slots};
     return slots;
   }
