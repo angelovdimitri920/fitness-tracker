@@ -16,8 +16,10 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
   - Specialty extras stay on their card. Removing one no longer moves it to the card above.
   - Core, arm and glute slots are built into the Upper / Lower / Push / Pull / Full Body templates.
   - First-time selectorized press variants get a realistic starting weight.
-- **Details:** `docs/TRAINING_AUDIT.md`, December 7 addendum.
-- **Tests:** 283 PASS, `Browser errors: []`.
+  - Every gym day plans at least one core exercise; days share each other's exercises for the muscles they train.
+  - Build Muscle / Build Strength run Push / Pull / Legs at 4+ gym days; General stays Upper / Lower.
+- **Details:** `docs/TRAINING_AUDIT.md`, both December 7 addenda.
+- **Tests:** 286 PASS, `Browser errors: []`.
 - **Review tier:** high-risk (core training logic).
 
 ## Where it stopped (handoff)

@@ -166,7 +166,7 @@ let server, browser;
     });
     test('each focus trains through its own weekly program, rotating from the workouts actually done', () => {
       reset();
-      const want={power:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',muscle:'fullbody,fullbody,upperlower,ppl,ppl,ppl',
+      const want={power:'fullbody,fullbody,ppl,ppl,ppl,ppl',muscle:'fullbody,fullbody,ppl,ppl,ppl,ppl',
         tone:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',general:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',
         endurance:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower'};
       for(const [f,w] of Object.entries(want)) check([2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)).join(',')===w,f+' program: '+[2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)));
@@ -1443,7 +1443,9 @@ let server, browser;
         // Full Body Strength keeps four heavy lifts at 3-min rests plus its cluster set:
         // documented to run over.
         // A same-machine pair adds its second movement whatever the length (user rule).
-        const cap=(sp==='fullbody'&&f==='power')||g_hasPair(sp,f)?52:45;
+        // Full Body keeps four movement patterns AND the core exercise every gym day must have
+        // (user rule, December 2026), so its Quick days may run a few minutes long.
+        const cap=sp==='fullbody'?(f==='power'?56:50):g_hasPair(sp,f)?52:45;
         if(!(est>=30&&est<=cap)) bad.push(ctx+': '+est+' min');
         g.exList.forEach(e=>{ if(e.sets<3) bad.push(ctx+': '+e.n+' '+e.sets+' sets'); if(e.rest>QUICK_REST_BY_FOCUS[f]) bad.push(ctx+': '+e.n+' rest '+e.rest); });
         if(f==='tone'&&g.exList.some(e=>e.rest<60)) bad.push(ctx+': tone rest under 60 s');
@@ -1569,7 +1571,7 @@ let server, browser;
       const g=S.sessions[k].gym, b=g.cardioBlocks['mid-0'];
       check(b&&b.timer&&b.timer.running,'running mid block dropped');
       check(!!document.getElementById('cardio-block-mid-0'),'running mid block kept but not rendered');
-      const m=/cardio (\d+)m/.exec(el('intEstLine').textContent); check(m&&Number(m[1])>=6+(g._cardioPlan.warmupMin||0),'estimate leaves out the mid block: '+(m&&m[0]));
+      const m=/cardio (\d+)m/.exec(el('intEstLine').textContent); check(m&&Number(m[1])>=(Number(b.duration)||b.defaultDur)+(g._cardioPlan.warmupMin||0),'estimate leaves out the mid block: '+(m&&m[0]));
       stopCardioTimer('mid',0); clearAllCardioTimers();
     });
     test('logging the first set never changes the estimate (gym and home)', () => {
@@ -2925,6 +2927,38 @@ let server, browser;
       reset(); S.history=[];
       const p=getProgression('Incline Chest Press Machine',10,3,1), flat=getProgression('Chest Press Machine',10,3,1);
       check(p.weight===flat.weight&&p.weight>=80,'incline machine estimate '+p.weight+' vs flat '+flat.weight);
+    });
+    // ── December 7 (second request): core every gym day, exercises shared across days ──
+    test('every gym day plans at least one core exercise, at every focus and length', () => {
+      const bad=[];
+      for(const sp of ['upper','lower','fullbody','push','pull','core','arms','glutes']) for(const f of Object.keys(FOCUS_META).filter(f=>!FOCUS_META[f].homeOnly)) for(const int of ['quick','standard','full']){
+        const k=liveReset(sp); S.weekFocus=f; S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:int}}; buildTodayWorkout();
+        const ex=S.sessions[k].gym.exList;
+        if(!ex.some(e=>getMG(e.n)==='core')) bad.push(sp+'/'+f+'/'+int+': '+ex.map(e=>e.n).join(', '));
+        if(sp!=='core'&&ex.filter(e=>getMG(e.n)==='core').length>2) bad.push(sp+'/'+f+'/'+int+': more than two core exercises');
+      }
+      check(!bad.length,bad.slice(0,6).join('; '));
+    });
+    test("other days' exercises are offered on days that train the same muscles, and only those", () => {
+      reset(); vDate=new Date('2026-10-01T12:00:00');
+      const pool=sp=>_buildSplitPool(sp,getActiveGym(),'general','full').map(e=>e.n);
+      const lower=pool('lower'), full=pool('fullbody'), pull=pool('pull'), push=pool('push'), upper=pool('upper');
+      check(lower.includes('Glute Kickback Machine'),'Glutes-day kickback not offered on Legs: '+lower);
+      check(full.includes('Dumbbell Bicep Curls')||full.includes('Cable Tricep Push-Down'),'no arm work offered on Full Body: '+full);
+      check(pull.includes('Abdominal Crunch Machine'),'Lower-day ab machine not offered on Pull: '+pull);
+      check(push.includes('Pec Fly / Rear Delt (Rear)')||push.includes('Dumbbell Shoulder Press'),'no shoulder work from other days on Push: '+push);
+      check(upper.includes('Dumbbell Shoulder Press')||upper.includes('Plate-Loaded Shoulder Press'),'no overhead press offered on Upper: '+upper);
+      const wrong=[];
+      [['upper',upper],['push',push],['pull',pull]].forEach(([sp,l])=>l.forEach(n=>{ const g=getMG(n); if(['quads','hamstrings','glutes','calves'].includes(g)||movementPattern(n)==='Hip hinge') wrong.push(sp+': '+n); }));
+      push.forEach(n=>{ if(getMG(n)==='biceps'||getMG(n)==='back') wrong.push('push: '+n); });
+      pull.forEach(n=>{ if(['chest','triceps'].includes(getMG(n))) wrong.push('pull: '+n); });
+      lower.forEach(n=>{ if(['chest','back','shoulders','biceps','triceps'].includes(getMG(n))) wrong.push('lower: '+n); });
+      check(!wrong.length,wrong.join('; '));
+    });
+    test('General keeps Upper / Lower / Full Body; Muscle and Strength train Push / Pull / Legs', () => {
+      reset();
+      check(recommendedProgramKey('general',5)==='upperlower'&&recommendedProgramKey('general',3)==='fullbody','general');
+      ['muscle','power'].forEach(f=>check(recommendedProgramKey(f,4)==='ppl'&&recommendedProgramKey(f,5)==='ppl',f));
     });
     reset(); saveS();
     return results;

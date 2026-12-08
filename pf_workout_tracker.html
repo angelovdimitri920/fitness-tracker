@@ -5626,15 +5626,18 @@ var TRAINING_PROGRAMS={
 var ADDON_GYM_SPLITS=['core','arms','glutes'];
 // focus → [[max gym days, program], …] — the first row whose day limit fits is used.
 var FOCUS_PROGRAM_RULES={
-  power:[[3,'fullbody'],[7,'upperlower']],
-  muscle:[[3,'fullbody'],[4,'upperlower'],[7,'ppl']],
+  // The athlete's rule (December 2026): General Fitness trains Upper / Lower / Full Body;
+  // Build Muscle and Build Strength train Push / Pull / Legs (Full Body at 3 days or fewer,
+  // where PPL would reach each muscle only once a week).
+  power:[[3,'fullbody'],[7,'ppl']],
+  muscle:[[3,'fullbody'],[7,'ppl']],
   tone:[[3,'fullbody'],[7,'upperlower']],
   general:[[3,'fullbody'],[7,'upperlower']],
   endurance:[[3,'fullbody'],[7,'upperlower']]
 };
 var FOCUS_PROGRAM_WHY={
-  power:'A planning default: heavy loading drives strength, and practising each main lift more than once a week gives more heavy exposures with recovery between. Upper / Lower trains squat, bench, row and press on separate days; with 3 days or fewer, Full Body.',
-  muscle:'A planning default: weekly hard sets matter more than how they are split, and spreading them over the week keeps each session manageable. At 5+ days Push / Pull / Legs (each day about 1.5–2× a week, depending on how the rotation falls); at 4 days Upper / Lower; at 3 or fewer, Full Body.',
+  power:'Your choice for strength blocks: Push / Pull / Legs gives each main lift its own day (bench and press on Push, rows and pulldowns on Pull, squat and hinge on Legs) with full recovery between. With 3 days or fewer, Full Body, so each lift still comes up more than once a week.',
+  muscle:'Your choice for muscle blocks: weekly hard sets matter more than how they are split, and Push / Pull / Legs puts more of them into each muscle per session. Auto-Rotate runs the cycle across weeks, so at 5–6 gym days each day comes up about 1.5–2× a week. With 3 days or fewer, Full Body.',
   tone:'In a calorie deficit the job of lifting is to keep strength on every muscle. Upper / Lower keeps sessions shorter and leaves energy for cardio; with 3 days or fewer, Full Body.',
   general:'A planning default: Upper / Lower (Full Body with 3 days or fewer) covers every movement pattern across the week with simple, repeatable sessions.',
   endurance:'A planning default: Full Body circuits on up to 3 non-consecutive days leave room for running; with 4 or more gym days, Upper / Lower so the same muscles are not trained on back-to-back days. Count hard runs as training load too.'
@@ -6581,6 +6584,20 @@ function workoutTemplateMoves(tplKey,focus,intensity){
   }
   return tpl.exercises;
 }
+// The muscles each gym day may train. A day's pool takes its own template first, then the
+// other days' exercises for these muscles, then library accessories for them. Every day
+// includes core (the athlete's rule: core work on every gym day, see "Core on every gym day" in _selectWorkoutForDurationCore).
+var SPLIT_POOL_GROUPS={
+  upper:['chest','back','shoulders','triceps','biceps','core'],
+  lower:['quads','hamstrings','glutes','calves','core','lowerback'],
+  fullbody:['quads','hamstrings','glutes','chest','back','shoulders','biceps','triceps','calves','core','lowerback'],
+  push:['chest','shoulders','triceps','core'],
+  pull:['back','biceps','shoulders','core'],
+  arms:['shoulders','biceps','triceps','core'],
+  glutes:['glutes','hamstrings','quads','calves','core','lowerback'],
+  core:['core','lowerback']
+};
+var SHARED_TEMPLATE_SPLITS=['upper','lower','fullbody','push','pull','core','arms','glutes'];
 function _buildSplitPool(tplKey,gym,focus,intensity){
   var tpl=WTPL[tplKey]||WTPL.upper, home=!!(tpl.home||gym.isHome);
   focus=focus||getWorkoutFocus();
@@ -6597,6 +6614,9 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
   function preferKnown(a,b){return Number(!!usage[b])-Number(!!usage[a]);}
   function preferVariation(a,b){return (usage[a]||'').localeCompare(usage[b]||'');}
   function add(ex){ if(ex&&!used.has(ex.n)){used.add(ex.n);pool.push(ex);} }
+  // Outside the Core day, other days' core moves and library core fillers stop at two
+  // core options in the pool, so a long session doesn't fill up with ab work.
+  function coreFull(name){ return tplKey!=='core'&&getMG(name)==='core'&&pool.filter(function(slot){return getMG(slot.n)==='core';}).length>=2; }
   moves.forEach(function(ex,i){
     var base=ex.n, group=getMG(base), pattern=movementPattern(base);
     var optionNames=GYM_MOVEMENT_OPTIONS.filter(function(options){return options.includes(base);}).flat();
@@ -6667,7 +6687,40 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
     if(alternate) move.alternate={n:alternate.n,t:alternate.t};
     add(getEquipmentSafeExercise(move,gym,Array.from(used).concat(moves.filter(function(e){return e.n!==base&&e.n!==choice;}).map(function(e){return e.n;}))));
   });
-  var groups=Array.from(new Set(moves.map(function(ex){return getMG(ex.n);}).filter(Boolean)));
+  // Exercises are not locked to one day (December 2026, at the athlete's request): every
+  // gym day may draw on the exercises the OTHER days use, as long as they train a muscle
+  // that belongs on this day — a glute machine from the Glutes day on Legs, a curl from
+  // Upper on Pull or Full Body. They rank after this day's own slots, least recently done
+  // first, and never make a third exercise of one movement pattern (the library fillers' rule).
+  var shared=[];
+  if(!home&&SPLIT_POOL_GROUPS[tplKey]){
+    var allowedGroups=SPLIT_POOL_GROUPS[tplKey];
+    var seenShared=new Set();
+    SHARED_TEMPLATE_SPLITS.forEach(function(key){
+      if(key===tplKey||!WTPL[key]) return;
+      WTPL[key].exercises.forEach(function(ex){
+        var g=getMG(ex.n);
+        if(seenShared.has(ex.n)||used.has(ex.n)||allowedGroups.indexOf(g)<0||!canUse(ex.n)) return;
+        if(tplKey==='pull'&&movementPattern(ex.n)==='Vertical press') return;
+        // Upper-body days take no deadlifts or other hip hinges (filed under back).
+        if(/^(upper|push|pull|arms)$/.test(tplKey)&&movementPattern(ex.n)==='Hip hinge') return;
+        seenShared.add(ex.n);
+        shared.push(ex);
+      });
+    });
+    shared.sort(function(a,b){ return (usage[a.n]||'').localeCompare(usage[b.n]||''); });
+    shared.forEach(function(ex){
+      if(used.has(ex.n)||coreFull(ex.n)) return;
+      if(GYM_MOVEMENT_OPTIONS.some(function(names){return names.includes(ex.n)&&names.some(function(name){return used.has(name);});})) return;
+      var pat=movementPattern(ex.n);
+      if(pat&&pat!=='Core'&&pool.filter(function(slot){return movementPattern(slot.n)===pat;}).length>=2) return;
+      var entry=(ELIB[getMG(ex.n)]||[]).find(function(e){return e.n===ex.n;});
+      var move=Object.assign({},ex,{t:entry?entry.t:ex.t,p:(ex.p||2)+2,_src:'shared'});
+      delete move.anchor; delete move.lead;
+      add(getEquipmentSafeExercise(move,gym,Array.from(used)));
+    });
+  }
+  var groups=Array.from(new Set(moves.map(function(ex){return getMG(ex.n);}).filter(Boolean).concat(home?[]:(SPLIT_POOL_GROUPS[tplKey]||[]))));
   var candidates=groups.map(function(g){
     return (ELIB[g]||[]).filter(function(e){
       return available(e.n)&&!pool.some(function(slot){return slot.alternate&&slot.alternate.n===e.n;})&&!/behind-the-neck|^neck .*\(machine\)/i.test(e.n)&&
@@ -6687,6 +6740,7 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
     candidates.forEach(function(list){
       if(pool.length>=18||!list[round]) return;
       var ex=list[round];
+      if(coreFull(ex.n)) return;
       if(GYM_MOVEMENT_OPTIONS.some(function(names){return names.includes(ex.n)&&names.some(function(name){return used.has(name);});})) return;
       // A filler never makes a third exercise of the same movement pattern (e.g. a third
       // overhead press on Push, a box squat after back squat and lunges).
@@ -6819,6 +6873,17 @@ function _selectWorkoutForDurationCore(tplExercises, intensity, fp, recent48, tp
       if(lift+warmupMin+midNow*midEach+cap+overheadMin>=band[0]) break;
     }
   })();
+  // Core on every gym day (the athlete's rule, December 2026): if the time-fitted list has
+  // no core exercise, the best core option in the pool is added. It is never trimmed for
+  // time and doesn't count toward the exercise floor, so a Quick day keeps its three lifts
+  // and runs a few minutes longer instead.
+  var _needCore=!_isHomeTpl&&!(gym&&gym.isHome)&&!!(tplKey&&SPLIT_POOL_GROUPS[tplKey]);
+  function _isCoreEx(ex){ return getMG(ex.n)==='core'; }
+  function _onlyCore(c){ return _needCore&&_isCoreEx(c.ex)&&chosen.filter(function(x){return _isCoreEx(x.ex);}).length===1; }
+  if(_needCore&&!chosen.some(function(c){return _isCoreEx(c.ex);})){
+    var _coreC=sorted.find(function(c){ return chosen.indexOf(c)<0&&_isCoreEx(c.ex); });
+    if(_coreC){ chosen.push(_coreC); lift+=_exLiftMinutes(_coreC.ex, intensity, fp, focus, _qg); }
+  }
   // Never plan past the top of the band. Count floors (and the extra Home exercise) can
   // push a session over it, and specialty extras (~1.5 min each) are added after this
   // selection — so trim the lowest-priority exercise until the plan fits, keeping at least
@@ -6837,8 +6902,12 @@ function _selectWorkoutForDurationCore(tplExercises, intensity, fp, recent48, tp
     function planned(){ var mid=midCards.filter(function(mc){return mc.after!=null&&mc.after>=0&&mc.after<chosen.length;}).length; return lift+warmupMin+mid*midEach+(intensity==='quick'?0:minFin)+overheadMin+specialtyMinutes(); }
     function minsOf(c){ return c.sets!=null ? _exLiftMinutes(Object.assign({},c.ex,{sets:c.sets}), intensity, fp, focus, _qg, true) : _exLiftMinutes(c.ex, intensity, fp, focus, _qg); }
     function trimTo(fl){
-      while(chosen.length>fl&&planned()>band[1]){
-        var drop=0; for(var z=1;z<chosen.length;z++){ if(chosen[drop].ex.anchor||(!chosen[z].ex.anchor&&(chosen[z].tier>chosen[drop].tier||(chosen[z].tier===chosen[drop].tier&&(chosen[z].p>chosen[drop].p||(chosen[z].p===chosen[drop].p&&chosen[z].i>chosen[drop].i)))))) drop=z; }
+      while(chosen.length>fl+(chosen.some(_onlyCore)?1:0)&&planned()>band[1]){
+        var drop=-1; for(var z=0;z<chosen.length;z++){
+          if(chosen[z].ex.anchor||_onlyCore(chosen[z])) continue;
+          if(drop<0||chosen[z].tier>chosen[drop].tier||(chosen[z].tier===chosen[drop].tier&&(chosen[z].p>chosen[drop].p||(chosen[z].p===chosen[drop].p&&chosen[z].i>chosen[drop].i)))) drop=z;
+        }
+        if(drop<0) return;
         lift-=minsOf(chosen[drop]); chosen.splice(drop,1);
       }
     }

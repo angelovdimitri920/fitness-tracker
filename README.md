@@ -88,8 +88,8 @@ appropriate session, then gives you a deep logging surface.
 
   | Focus | Reps · rest | Program (by scheduled gym days) |
   |---|---|---|
-  | Build Strength | lead lift 3–5 @ 3.5 min · other compounds 6–8 @ 2.5 min · accessories 8–12 | Full Body (≤3) · Upper / Lower (4+) |
-  | Build Muscle | compounds 6–10 @ 2–2.5 min · accessories 10–14 @ 90 s | Full Body (≤3) · Upper / Lower (4) · Push / Pull / Legs (5+) |
+  | Build Strength | lead lift 3–5 @ 3.5 min · other compounds 6–8 @ 2.5 min · accessories 8–12 | Full Body (≤3) · Push / Pull / Legs (4+) |
+  | Build Muscle | compounds 6–10 @ 2–2.5 min · accessories 10–14 @ 90 s | Full Body (≤3) · Push / Pull / Legs (4+) |
   | Lose & Tone | 10–14 @ 75 s, most cardio | Full Body (≤3) · Upper / Lower (4+) |
   | General Fitness | 8–12 @ 75 s | Full Body (≤3) · Upper / Lower (4+) |
   | Endurance | 15–20 @ 35 s | Full Body (≤3) · Upper / Lower (4+) |
