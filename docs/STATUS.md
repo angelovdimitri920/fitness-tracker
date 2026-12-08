@@ -19,7 +19,7 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
   - Every gym day plans at least one core exercise; days share each other's exercises for the muscles they train.
   - General Fitness rotates Upper → Lower → Full Body; Build Muscle / Build Strength run Push / Pull / Legs only.
 - **Details:** `docs/TRAINING_AUDIT.md`, both December 7 addenda.
-- **Tests:** 288 PASS, `Browser errors: []`.
+- **Tests:** 289 PASS, `Browser errors: []`.
 - **Review tier:** high-risk (core training logic).
 
 ## Where it stopped (handoff)

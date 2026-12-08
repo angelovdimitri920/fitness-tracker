@@ -2960,6 +2960,15 @@ let server, browser;
       const ex=S.sessions[k].home.exList, core=ex.filter(e=>getMG(e.n)==='core').length;
       cMode='gym'; check(core>=3,'Home Core Full has only '+core+' core exercises: '+ex.map(e=>e.n));
     });
+    test("the gym day's core card doesn't steer Home away from its core day", () => {
+      const k=liveReset('upper'); S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
+      check(S.sessions[k].gym.exList.some(e=>getMG(e.n)==='core'),'fixture: no core on the gym day');
+      const day=Math.floor(new Date(k+'T12:00:00').getTime()/864e5), start=((day%4)+4)%4;
+      // Shift the date so the rotation starts on the core day, then check it is kept.
+      const off=(HOME_SPLITS.indexOf('hcore')-start+4)%4, k2=addDaysK(k,off);
+      S.dayConfig[k2]={type:'gym',split:'upper'}; vDate=new Date(k2+'T12:00:00'); S.sessions[k2]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
+      const pick=homeSplitFor(k2); check(pick==='hcore','home split on an Upper gym day: '+pick);
+    });
     test('drop / rest-pause / failure extras stay off the core card when a muscle exercise can take them', () => {
       const bad=[];
       for(const sp of ['upper','lower','fullbody','push','pull']) for(const f of ['muscle','power','general','tone']) for(const int of ['quick','standard','full']){

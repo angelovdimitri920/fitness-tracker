@@ -33798,6 +33798,9 @@ function homeSplitFor(k){
     if(dt==='gym'||dt==='both'){ var gs=S.sessions[k]&&S.sessions[k].gym, list=(gs&&gs.exList&&gs.exList.length)?gs.exList:((WTPL[getEffTpl(k)]||{exercises:[]}).exercises); list.forEach(function(e){var g=getMG(e.n);if(g)avoid[g]=(avoid[g]||0)+3;}); }
     var r=getRecentMuscles(48)||{}; Object.keys(r).forEach(function(g){ if(r[g]>0) avoid[g]=(avoid[g]||0)+1; });
   }catch(e){}
+  // Every gym day trains core now (December 2026), so core in the gym plan or the last
+  // 48 h no longer says anything about the day: it doesn't steer Home off its core day.
+  delete avoid.core;
   var best=null,bestScore=1e9;
   for(var i=0;i<4;i++){
     var sk=HOME_SPLITS[(start+i)%4], sc=0;
