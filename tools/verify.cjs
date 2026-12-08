@@ -1849,9 +1849,12 @@ let server, browser;
       const put=(reps,aim)=>{ const rows=reps.map(n=>({...set(150,n),targetReps:aim,repTop:12}));
         S.history=[{...history('2026-09-29',rows),trainingFocus:'general'}]; Object.assign(S.history[0].exercises[0],{targetReps:aim,plannedWorkSets:rows.length}); };
       put([10,10,10,10],8); let r=getProgression(name,10,4,1);
-      check(r.weight===150&&r.reps===11&&r.range&&r.range.join()==='8,12','10s on an 8–12 range: '+JSON.stringify(r));
-      put([12,11,10,10],10); r=getProgression(name,10,4,1);
-      check(r.weight===150&&r.reps===11,'weakest set sets the aim: '+JSON.stringify(r));
+      // December 8: a compound lift whose next step is small earns it at 10 on every set.
+      check(r.weight===155&&r.reps===8&&r.range&&r.range.join()==='8,12','10s on an 8–12 range: '+JSON.stringify(r));
+      put([11,10,9,9],10); r=getProgression(name,10,4,1);
+      check(r.weight===150&&r.reps===10,'weakest set sets the aim (next rung): '+JSON.stringify(r));
+      put([8,8,8,8],8); r=getProgression(name,10,4,1);
+      check(r.weight===150&&r.reps===10,'8s climb two reps: '+JSON.stringify(r));
       put([12,12,12,12],12); r=getProgression(name,10,4,1);
       check(r.weight===155&&r.reps===8&&r.badge==='prog','top of the range on every set: '+JSON.stringify(r));
       put([14,14,14,14],12); r=getProgression(name,10,4,1);
@@ -2205,7 +2208,7 @@ let server, browser;
       check(aim([13,12,15],12)==='100×13','13/12/15: '+aim([13,12,15],12));
       check(aim([14,14,14],14,9.5)==='100×14','14s at RPE 9.5: '+aim([14,14,14],14,9.5));
       check(aim([13,13,14],14)==='100×14','13/13/14 vs 14: '+aim([13,13,14],14));
-      check(aim([10,10,10],12)==='100×11','in-range: '+aim([10,10,10],12));
+      check(aim([10,10,10],12)==='100×12','in-range (8 → 10 → 12): '+aim([10,10,10],12));
       gym.loading=keep;
     });
     test('Codex round 8: legacy combined card on Repeat Last, hard session at the heaviest setting', () => {
@@ -3000,6 +3003,43 @@ let server, browser;
       S.weekFocus='general'; S.history=[{id:1,date:'2026-09-30',type:'gym',split:'lower',exercises:[]}];
       check(programSplitFor('2026-10-01')==='fullbody','after Lower: '+programSplitFor('2026-10-01'));
       S.history[0].split='fullbody'; check(programSplitFor('2026-10-01')==='upper','after Full Body: '+programSplitFor('2026-10-01'));
+    });
+    test('split pickers: one Upper / Lower / Full Body group, recommendation on its own line', () => {
+      reset(); S.setup.gymDays=[1,3,5];
+      const groups=f=>{ S.weekFocus=f; const d=document.createElement('div'); d.innerHTML=renderGymSplitFamilies((s,i)=>'<i>'+s+'</i>',null);
+        return Array.from(d.querySelectorAll('details')).map(x=>({title:x.querySelector('.movement-family-title').childNodes[0].textContent,sub:(x.querySelector('.movement-family-sub')||{}).textContent||''})); };
+      const gen=groups('general');
+      check(gen.map(g=>g.title).join('|')==='Upper / Lower / Full Body|Push / Pull / Legs|Add-on days','groups: '+gen.map(g=>g.title).join('|'));
+      check(gen.every(g=>!/recommended/i.test(g.title)),'recommendation is part of a group name');
+      check(gen[0].sub==='Recommended for General Fitness'&&!gen[1].sub,'General recommendation line: '+JSON.stringify(gen));
+      const mus=groups('muscle'); check(mus[0].title==='Push / Pull / Legs'&&mus[0].sub==='Recommended for Build Muscle','Muscle: '+JSON.stringify(mus));
+      const tone=groups('tone'); check(tone[0].title==='Upper / Lower / Full Body'&&/Lose & Tone · Full Body days/.test(tone[0].sub),'Tone: '+JSON.stringify(tone));
+    });
+    test('8–12 ranges climb 8 → 10 → 12; compound lifts with a small step add load at 10', () => {
+      reset(); S.weekFocus='general';
+      const run=(name,w,reps)=>{ S.history=[{id:1,date:'2026-09-29',type:'gym',gymId:S.activeGymId,trainingFocus:'general',exercises:[{name,targetReps:8,plannedWorkSets:3,
+        sets:reps.map(r=>Object.assign(set(w,r),{targetReps:8,repTop:12}))}]}]; return getProgression(name,10,3,1); };
+      let p=run('Leg Extension Machine',100,[8,8,8]); check(p.weight===100&&p.reps===10,'8 → 10: '+JSON.stringify(p));
+      p=run('Leg Extension Machine',100,[10,10,10]); check(p.weight===100&&p.reps===12,'10 → 12 (isolation): '+JSON.stringify(p));
+      p=run('Leg Extension Machine',100,[12,12,12]); check(p.weight>100&&p.reps===8,'12 on all sets adds load: '+JSON.stringify(p));
+      p=run('Leg Extension Machine',100,[9,10,10]); check(p.weight===100&&p.reps===10,'9 → 10: '+JSON.stringify(p));
+      p=run('Bench Press (Barbell)',135,[10,10,10]); check(p.weight===140&&p.reps===8,'compound at 10 adds load: '+JSON.stringify(p));
+      p=run('Bench Press (Barbell)',60,[10,10,10]); check(p.weight===60&&p.reps===12,'a big relative step still needs 12: '+JSON.stringify(p));
+      check(nextRepAim({floor:10,ceil:14},10)===11&&nextRepAim({floor:6,ceil:10},7)===8,'other ranges changed');
+      check(/^10 on all sets/.test(loadProgressCaption('Bench Press (Barbell)',135,'general',12,3,10)),'compound caption');
+    });
+    test('lifts filed outside their muscle group are planned and swapped with it', () => {
+      reset();
+      check(trainingGroupOf('Deadlifts (Barbell)')==='hamstrings'&&trainingGroupOf('Barbell Front Squat')==='quads'&&trainingGroupOf('Trap Bar Deadlift')==='hamstrings'&&trainingGroupOf('Landmine Squat')==='quads','training groups');
+      check(trainingGroupOf('Barbell Power Clean')==='functional'&&trainingGroupOf('Barbell Bent-Over Row')==='back','power moves / rows changed group');
+      const gym=getActiveGym();
+      ['upper','push','pull','arms'].forEach(t=>{ const h=_buildSplitPool(t,gym,'general','full').filter(e=>movementPattern(e.n)==='Hip hinge').map(e=>e.n); check(!h.length,t+' pool has hinges: '+h); });
+      check(!_buildSplitPool('pull',gym,'general','full').some(e=>/\bjerk\b/i.test(e.n)),'pull pool has a jerk');
+      ['Barbell','Trap Bar','Squat Rack','Landmine'].forEach(x=>{ if(!gym.equipment.includes(x)) gym.equipment.push(x); });
+      buildTodayWorkout();
+      const swaps=n=>{ openSwap(0,n); const l=el('swapList')._list.map(e=>e.n); closeModal('swapModal'); return l; };
+      const rdl=swaps('Romanian Deadlift (Dumbbell)'); check(['Deadlifts (Barbell)','Trap Bar Deadlift'].every(n=>rdl.includes(n)),'RDL swap misses deadlifts');
+      const sq=swaps('Barbell Back Squat'); check(sq.includes('Barbell Front Squat'),'squat swap misses front squat');
     });
     reset(); saveS();
     return results;

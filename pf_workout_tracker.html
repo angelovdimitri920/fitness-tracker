@@ -206,6 +206,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 .movement-family>summary::before{content:'›';font-size:16px;color:var(--ye)}
 .movement-family[open]>summary::before{transform:rotate(90deg)}
 .movement-family-title{flex:1;min-width:0;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.movement-family-sub{display:block;margin-top:3px;font-size:10px;font-weight:600;color:#a78bfa}
 .movement-family-count{font-size:10px;color:var(--mu);white-space:nowrap}
 .movement-family-options{padding:0 8px 2px 14px}
 .movement-family-options>.sopt{background:var(--s1)}
@@ -3880,6 +3881,26 @@ function _setsRole(sets){
 }
 // The role only changes the dose for a Strength main lift.
 function _roleSetsDose(focus,exName){ return normalizeFocus(focus)==='power'&&isMainStrengthMovement(exName); }
+// 8–12 ranges climb in two-rep rungs (the athlete's rule, December 2026): 8 → 10 → 12 on
+// every set, then more load. Other ranges keep one rep at a time.
+function isTwoRepLadder(rule){ return !!rule&&rule.floor===8&&rule.ceil===12; }
+// The next aim after a complete session whose weakest set was `min` reps.
+function nextRepAim(rule,min){
+  if(!isTwoRepLadder(rule)||min<rule.floor||min>=rule.ceil) return min+1;
+  return Math.min(rule.ceil,rule.floor+(Math.floor((min-rule.floor)/2)+1)*2);
+}
+// On an 8–12 ladder a compound lift can take its next load from 10 reps on every set,
+// when that step is small for the load: the Epley estimate still leaves at least the range
+// floor (8) at the new weight — e.g. 200 → 205 lb (≈ 8.1 reps). Isolation and accessory
+// work, light loads and coarse steps keep the 12-rep rule. Returns that rep count, or 0.
+function earlyLoadReps(name,weight,rule,focus){
+  if(!isTwoRepLadder(rule)||!(weight>0)||!name||!isMainStrengthMovement(name)) return 0;
+  if(getExType(name)==='bodyweight'||isAssistanceExercise(name)) return 0;
+  var mid=rule.floor+2, next=nextProgressionWeight(name,weight,focus,false);
+  if(!(next>weight)) return 0;
+  var repsAtNext=30*((1+mid/30)*weight/next-1);
+  return repsAtNext>=rule.floor-1e-9?mid:0;
+}
 // lead: the role the sets were prescribed for (true / false); undefined = today's role.
 function summarizeWorkSets(sets,focus,exName,plannedSets,plannedReps,lead){
   var all=(sets||[]).filter(isStraightWorkSet);
@@ -3906,8 +3927,11 @@ function summarizeWorkSets(sets,focus,exName,plannedSets,plannedReps,lead){
   // workout from before the update (legacy finished sets + ranged open sets) can't earn
   // an increase on its lower-rep legacy rows.
   var repTop=Math.max.apply(null,done.map(function(s){return Number(s.repTop)||0;}));
+  // A compound lift on an 8–12 ladder may earn its load at 10 (earlyLoadReps).
+  var _early=repTop&&repTop===rule.ceil&&!bodyweight?earlyLoadReps(exName,weight,rule,focus):0;
+  var _need=_early&&_early<repTop?_early:repTop;
   var topHit=complete&&done.every(function(s){
-    return Number(s.reps)>=(repTop||Number(s.targetReps)||plannedReps||(bodyweight?1:rule.ceil));
+    return Number(s.reps)>=(_need||Number(s.targetReps)||plannedReps||(bodyweight?1:rule.ceil));
   });
   var level=bodyweight&&isLevelExercise(exName)?String(done[done.length-1].level||''):undefined;
   // Best estimated max from a single completed set — never one set's load with another's reps.
@@ -3943,6 +3967,8 @@ function loadProgressCaption(name,weight,focus,top,workSets,aim){
   if(!hasHeavierSetting(name,weight)) return 'heaviest setting'+_held;
   // Load only rises from a full session (summarizeWorkSets: at least MIN_WORK_SETS work sets).
   if(workSets!=null&&workSets<MIN_WORK_SETS) return 'weight goes up only with '+MIN_WORK_SETS+'+ work sets';
+  var _rule=exerciseProgressionRule(name,focus), _early=top===_rule.ceil?earlyLoadReps(name,weight,_rule,focus):0;
+  if(_early&&_early<top) return _early+' on all sets → add weight (compound lift, small step)';
   var r=repsToEarnLoad(name,weight,focus,top,false);
   var re=S.prefs&&S.prefs.trackRPE?repsToEarnLoad(name,weight,focus,top,true):0;
   var easyNote=re&&(!r||re<r)?' · '+re+' if every set is RPE 7 or easier':'';
@@ -4876,9 +4902,10 @@ if(lastSession){
     // the range top (Codex R8-2).
     // Also when the next setting can't be earned at all (over a 10% jump, Codex R10-2).
     var _atMax=lastW>0&&!_coarseCap?_min:0;
-    var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap,_atMax),lastSession.highEffort?_min:_min+1));
+    // 8–12 climbs in two-rep rungs: 8 → 10 → 12 (nextRepAim).
+    var _aim=Math.max(rule.floor,Math.min(Math.max(rule.ceil,_coarseCap,_atMax),lastSession.highEffort?_min:nextRepAim(rule,_min)));
     if(_aim>_min) return {weight:lastW,reps:_aim,sets:targetSets,badge:'prog',
-      msg:_min>=rule.floor?'+1 rep':'build to '+rule.floor+'+ reps'};
+      msg:_min>=rule.floor?'+'+(_aim-_min)+(_aim-_min===1?' rep':' reps'):'build to '+rule.floor+'+ reps'};
     return {weight:lastW,reps:_aim,sets:targetSets,badge:'prev',msg:'previous work sets'};
   }
   // Keep the previous result as the starting point, including a manually lowered target.
@@ -6599,6 +6626,45 @@ var SPLIT_POOL_GROUPS={
   core:['core','lowerback']
 };
 var SHARED_TEMPLATE_SPLITS=['upper','lower','fullbody','push','pull','core','arms','glutes'];
+// The muscle group a gym day judges an exercise by (its pool, shared exercises, swaps).
+// Usually its library group, but a few lifts are filed where no day looks for them: the
+// barbell deadlifts and Barbell Front Squat sit under Back, the trap-bar deadlift and
+// landmine squat under Functional. A hip hinge or squat filed outside the leg groups
+// belongs with the hamstrings or quads (a back-extension hinge filed under Core with the
+// lower back), and the strength moves in the Functional group with the muscle they mainly
+// train. Throws, jumps, cleans and other power / conditioning work keep their own group.
+// getMG is unchanged: ELIB lookups and history counts still use the library group.
+var FUNCTIONAL_TRAINING_GROUPS={
+  'Landmine Split Press':'shoulders','Dumbbell Bent-Press':'shoulders','Trap Bar Shrug':'shoulders',
+  'Resistance Band Press':'chest','Landmine Rotation':'core','Landmine Twist to Press':'core',
+  'Medicine Ball Rotational Scoop Toss':'core','Medicine Ball Side Toss (Standing)':'core','Kettlebell Turkish Get-Up':'core'
+};
+var _POWER_MOVE_RE=/throw|toss|jump|high pull|slam|clean|snatch|thruster/i;
+function trainingGroupOf(name,libGroup){
+  var g=libGroup||getMG(name); if(!g) return g;
+  if(FUNCTIONAL_TRAINING_GROUPS[name]&&/^(functional|turfstrength)$/.test(g)) return FUNCTIONAL_TRAINING_GROUPS[name];
+  if(_POWER_MOVE_RE.test(name)) return g;
+  var pat=movementPattern(name);
+  if(pat==='Hip hinge'&&g==='core') return 'lowerback';
+  if(pat==='Hip hinge'&&/^(back|functional|turfstrength)$/.test(g)) return 'hamstrings';
+  if(pat==='Knee-dominant leg'&&/^(back|functional|turfstrength)$/.test(g)) return 'quads';
+  return g;
+}
+// Library entries by the group a day judges them by. Rebuilt when the library changes size
+// (custom exercises are added to ELIB).
+var _trainingGroupIdx={sig:'',map:{}};
+function libraryByTrainingGroup(g){
+  var sig=Object.keys(ELIB).map(function(k){return k+(ELIB[k]||[]).length;}).join(',');
+  if(_trainingGroupIdx.sig!==sig){
+    var map={}, seen={};
+    Object.keys(ELIB).forEach(function(lg){ (ELIB[lg]||[]).forEach(function(e){
+      if(seen[e.n]) return; seen[e.n]=1;
+      var tg=trainingGroupOf(e.n,lg); (map[tg]=map[tg]||[]).push(e);
+    }); });
+    _trainingGroupIdx={sig:sig,map:map};
+  }
+  return _trainingGroupIdx.map[g]||[];
+}
 function _buildSplitPool(tplKey,gym,focus,intensity){
   var tpl=WTPL[tplKey]||WTPL.upper, home=!!(tpl.home||gym.isHome);
   focus=focus||getWorkoutFocus();
@@ -6618,7 +6684,7 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
   // Outside the Core day, other days' core moves and library core fillers stop at two
   // core options in the pool, so a long session doesn't fill up with ab work. Gym only:
   // Home pools are unchanged.
-  function coreFull(name){ return !home&&tplKey!=='core'&&getMG(name)==='core'&&pool.filter(function(slot){return getMG(slot.n)==='core';}).length>=2; }
+  function coreFull(name){ return !home&&tplKey!=='core'&&trainingGroupOf(name)==='core'&&pool.filter(function(slot){return trainingGroupOf(slot.n)==='core';}).length>=2; }
   moves.forEach(function(ex,i){
     var base=ex.n, group=getMG(base), pattern=movementPattern(base);
     var optionNames=GYM_MOVEMENT_OPTIONS.filter(function(options){return options.includes(base);}).flat();
@@ -6701,9 +6767,9 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
     SHARED_TEMPLATE_SPLITS.forEach(function(key){
       if(key===tplKey||!WTPL[key]) return;
       WTPL[key].exercises.forEach(function(ex){
-        var g=getMG(ex.n);
+        var g=trainingGroupOf(ex.n);
         if(seenShared.has(ex.n)||used.has(ex.n)||allowedGroups.indexOf(g)<0||!canUse(ex.n)) return;
-        if(tplKey==='pull'&&movementPattern(ex.n)==='Vertical press') return;
+        if(tplKey==='pull'&&(movementPattern(ex.n)==='Vertical press'||/\bjerk\b/i.test(ex.n))) return;
         // Upper-body days take no deadlifts or other hip hinges (filed under back).
         if(/^(upper|push|pull|arms)$/.test(tplKey)&&movementPattern(ex.n)==='Hip hinge') return;
         seenShared.add(ex.n);
@@ -6722,15 +6788,17 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
       add(getEquipmentSafeExercise(move,gym,Array.from(used)));
     });
   }
-  var groups=Array.from(new Set(moves.map(function(ex){return getMG(ex.n);}).filter(Boolean).concat(home?[]:(SPLIT_POOL_GROUPS[tplKey]||[]))));
+  var groups=Array.from(new Set(moves.map(function(ex){return trainingGroupOf(ex.n);}).filter(Boolean).concat(home?[]:(SPLIT_POOL_GROUPS[tplKey]||[]))));
   var candidates=groups.map(function(g){
-    return (ELIB[g]||[]).filter(function(e){
+    return libraryByTrainingGroup(g).filter(function(e){
       return available(e.n)&&!pool.some(function(slot){return slot.alternate&&slot.alternate.n===e.n;})&&!/behind-the-neck|^neck .*\(machine\)/i.test(e.n)&&
         !(tplKey==='hchestcore'&&(
           (/^(Dragon Flag|Ab Wheel Rollout \(Standing\))$/.test(e.n)&&!usage[e.n])||
           (HOME_CHEST_TOOLS.includes(e.n)&&intensity!=='full')||
           /^Push-Up Board /.test(e.n)))&&
-        !(tplKey==='pull'&&movementPattern(e.n)==='Vertical press')&&
+        !(tplKey==='pull'&&(movementPattern(e.n)==='Vertical press'||/\bjerk\b/i.test(e.n)))&&
+        // Upper-body days take no hip hinges, as with shared exercises.
+        !(!home&&/^(upper|push|pull|arms)$/.test(tplKey)&&movementPattern(e.n)==='Hip hinge')&&
         !GYM_MOVEMENT_OPTIONS.some(function(names){return names.includes(e.n)&&names.some(function(name){return used.has(name);});});
     }).sort(function(a,b){
       return equipmentTier(a.n)-equipmentTier(b.n)||((a.p||3)-(b.p||3))||
@@ -6880,7 +6948,7 @@ function _selectWorkoutForDurationCore(tplExercises, intensity, fp, recent48, tp
   // time and doesn't count toward the exercise floor, so a Quick day keeps its three lifts
   // and runs a few minutes longer instead.
   var _needCore=!_isHomeTpl&&!(gym&&gym.isHome)&&!!(tplKey&&SPLIT_POOL_GROUPS[tplKey]);
-  function _isCoreEx(ex){ return getMG(ex.n)==='core'; }
+  function _isCoreEx(ex){ return trainingGroupOf(ex.n)==='core'; }
   function _onlyCore(c){ return _needCore&&_isCoreEx(c.ex)&&chosen.filter(function(x){return _isCoreEx(x.ex);}).length===1; }
   if(_needCore&&!chosen.some(function(c){return _isCoreEx(c.ex);})){
     var _coreC=sorted.find(function(c){ return chosen.indexOf(c)<0&&_isCoreEx(c.ex); });
@@ -9436,9 +9504,10 @@ function groupExerciseChoices(entries,station){
     return group;
   }).sort(function(a,b){return a.name.localeCompare(b.name);});
 }
-function movementFamilyHTML(name,content,count,open,extraClass){
+function movementFamilyHTML(name,content,count,open,extraClass,subtitle){
   return '<details class="movement-family'+(extraClass?' '+extraClass:'')+'"'+(open?' open':'')+'><summary>'+
-    '<span class="movement-family-title">'+escapeHtml(name)+'</span>'+
+    '<span class="movement-family-title">'+escapeHtml(name)+
+    (subtitle?'<span class="movement-family-sub">'+escapeHtml(subtitle)+'</span>':'')+'</span>'+
     (count?'<span class="movement-family-count">'+count+(count===1?' option':' options')+'</span>':'')+
     '</summary><div class="movement-family-options">'+content+'</div></details>';
 }
@@ -9476,7 +9545,7 @@ function matchesExerciseChoice(ex,q){
   });
 }
 function openSwap(idx,name){
-  var gym=getActiveGym(), g=getMG(name), stations=exerciseStations(name,gym.equipment);
+  var gym=getActiveGym(), g=trainingGroupOf(name), stations=exerciseStations(name,gym.equipment);
   var used=new Set((getRenderedExList(dKey(vDate))||[]).filter(function(_,i){return i!==idx;}).map(function(ex){return ex.n;}));
   // A legacy combined card on another slot holds its station: neither mode is offered (Codex R10-1).
   SAME_MACHINE_PAIRS.forEach(function(p){
@@ -9486,7 +9555,7 @@ function openSwap(idx,name){
     if(e.n===name||e.cat==='cardio'||used.has(e.n)) return false;
     var candidateStations=exerciseStations(e.n,gym.equipment);
     e.sameStation=candidateStations.some(function(station){return stations.includes(station);});
-    return (e.g===g||e.sameStation)&&isExerciseAvailable(e.n,gym.equipment)&&isExerciseUserEnabled(e.n);
+    return (trainingGroupOf(e.n,e.g)===g||e.sameStation)&&isExerciseAvailable(e.n,gym.equipment)&&isExerciseUserEnabled(e.n);
   });
   var listEl=el('swapList');
   listEl._list=list;
@@ -10511,9 +10580,12 @@ function isSessionComplete(k,key){
 }
 // restLabel: human-readable rest range shown in UI
 
-// Every split picker shows the same three programs — the one recommended for the current
-// focus first and open — then the optional add-on days. renderChoice(key, info) gets
-// info.label (the name inside that program, e.g. "Legs") and info.recommended.
+// Every split picker lists the programs whose days aren't already all inside another listed
+// program (Upper / Lower and Full Body sit inside Upper / Lower / Full Body, so they are not
+// listed twice) — the group holding the focus's program first and open — then the optional
+// add-on days. The focus's recommendation is its own line under the group's name, never part
+// of the name. renderChoice(key, info) gets info.label (the name inside that program, e.g.
+// "Legs") and info.recommended.
 // Older single-muscle days (chest, back, quads…) stay loadable for history and existing
 // plans but are only listed while one is selected.
 function programSplitKeys(){
@@ -10521,15 +10593,36 @@ function programSplitKeys(){
   Object.keys(TRAINING_PROGRAMS).forEach(function(p){ TRAINING_PROGRAMS[p].rotation.forEach(function(s){ if(keys.indexOf(s)<0) keys.push(s); }); });
   return keys.concat(ADDON_GYM_SPLITS);
 }
+// The programs shown as groups in the pickers: a program whose days are all in a larger
+// program is folded into it.
+function listedProgramKeys(){
+  var keys=Object.keys(TRAINING_PROGRAMS);
+  return keys.filter(function(p){
+    var rot=TRAINING_PROGRAMS[p].rotation;
+    return !keys.some(function(q){
+      var other=TRAINING_PROGRAMS[q].rotation;
+      return q!==p&&other.length>rot.length&&rot.every(function(s){return other.indexOf(s)>=0;});
+    });
+  });
+}
+// The listed group a program's days appear in (itself, or the larger program holding it).
+function listedProgramFor(programKey){
+  var listed=listedProgramKeys(), rot=(TRAINING_PROGRAMS[programKey]||{}).rotation||[];
+  if(listed.indexOf(programKey)>=0) return programKey;
+  return listed.find(function(q){ return rot.every(function(s){return TRAINING_PROGRAMS[q].rotation.indexOf(s)>=0;}); })||programKey;
+}
 function renderGymSplitFamilies(renderChoice,current){
-  var rec=recommendedProgramKey(), _noDays=gymDaysPerWeek()===0, order=[rec].concat(Object.keys(TRAINING_PROGRAMS).filter(function(p){return p!==rec;}));
+  var rec=recommendedProgramKey(), _noDays=gymDaysPerWeek()===0, recGroup=listedProgramFor(rec);
+  var order=[recGroup].concat(listedProgramKeys().filter(function(p){return p!==recGroup;}));
   var focusLb=(FOCUS_META[normalizeFocus(S.weekFocus)]||FOCUS_META.general).lb;
   var html=order.map(function(p){
-    var prog=TRAINING_PROGRAMS[p], isRec=!_noDays&&p===rec;
-    var body=(isRec?'<div style="font-size:10px;color:var(--mu);margin:0 0 6px;line-height:1.4">'+escapeHtml(prog.desc)+'</div>':'')+
+    var prog=TRAINING_PROGRAMS[p], isRec=!_noDays&&p===recGroup;
+    // When the focus's program is folded into this group, the line says which of its days it uses.
+    var recDays=rec!==p?' · '+TRAINING_PROGRAMS[rec].rotation.map(function(s){return programSplitLabel(rec,s);}).join(' / ')+' days':'';
+    var recLine=isRec?'Recommended for '+focusLb+recDays:'';
+    var body=(isRec?'<div style="font-size:10px;color:var(--mu);margin:0 0 6px;line-height:1.4">'+escapeHtml(TRAINING_PROGRAMS[rec].desc)+'</div>':'')+
       prog.rotation.map(function(s){return renderChoice(s,{label:programSplitLabel(p,s),program:p,recommended:isRec});}).join('');
-    var title=prog.label+(isRec?' · recommended for '+focusLb:'');
-    return movementFamilyHTML(title,body,prog.rotation.length,isRec||(current&&prog.rotation.indexOf(current)>=0&&!TRAINING_PROGRAMS[rec].rotation.includes(current)),'split-family'+(isRec?' split-family-rec':''));
+    return movementFamilyHTML(prog.label,body,prog.rotation.length,isRec||(current&&prog.rotation.indexOf(current)>=0&&!TRAINING_PROGRAMS[recGroup].rotation.includes(current)),'split-family'+(isRec?' split-family-rec':''),recLine);
   }).join('');
   var addons=ADDON_GYM_SPLITS.slice();
   if(current&&WTPL[current]&&!WTPL[current].home&&programSplitKeys().indexOf(current)<0) addons.push(current);
