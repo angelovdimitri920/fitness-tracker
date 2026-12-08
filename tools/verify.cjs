@@ -167,16 +167,16 @@ let server, browser;
     test('each focus trains through its own weekly program, rotating from the workouts actually done', () => {
       reset();
       const want={power:'ppl,ppl,ppl,ppl,ppl,ppl',muscle:'ppl,ppl,ppl,ppl,ppl,ppl',
-        tone:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',general:'ulfull,ulfull,ulfull,ulfull,ulfull,ulfull',
-        endurance:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower'};
+        tone:'ulfull,ulfull,ulfull,ulfull,ulfull,ulfull',general:'ulfull,ulfull,ulfull,ulfull,ulfull,ulfull',
+        endurance:'ulfull,ulfull,ulfull,ulfull,ulfull,ulfull'};
       for(const [f,w] of Object.entries(want)) check([2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)).join(',')===w,f+' program: '+[2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)));
       S.weekFocus='muscle';S.setup.gymDays=[1,2,3,4,5];S.setup.runDays=[];S.prefs.autoRotateSplits=true;S.dayConfig={};S.history=[];_autoSplitCache={};
       const week=['2026-09-28','2026-09-29','2026-09-30','2026-10-01','2026-10-02'].map(autoSplitFor);
       check(week.every(x=>['push','pull','lower'].includes(x)),'muscle at 5 days is not PPL: '+week);
       for(let i=1;i<week.length;i++) check(week[i]===_nextAutoSplit(week[i-1]),'PPL out of order: '+week);
       S.weekFocus='tone';_autoSplitCache={};
-      const ul=['2026-09-28','2026-09-29','2026-09-30'].map(autoSplitFor);check(ul.every(x=>['upper','lower'].includes(x))&&ul[0]!==ul[1],'tone at 5 days is not Upper/Lower: '+ul);
-      S.setup.gymDays=[1,3,5];_autoSplitCache={};check(autoSplitFor('2026-09-30')==='fullbody','three-day program');
+      const ul=['2026-09-28','2026-09-29','2026-09-30'].map(autoSplitFor);check(ul.slice().sort().join()==='fullbody,lower,upper','tone at 5 days is not Upper / Lower / Full Body: '+ul);
+      S.setup.gymDays=[1,3,5];_autoSplitCache={};const d3=['2026-09-28','2026-09-30','2026-10-02'].map(autoSplitFor);check(d3.slice().sort().join()==='fullbody,lower,upper','three-day program: '+d3);
       // A missed past gym day doesn't use up its slot: the next workout follows the last one saved.
       S.weekFocus='muscle';S.setup.gymDays=[1,2,3,4,5];ROTATION_TODAY_OVERRIDE='2026-10-05';_autoSplitCache={};
       S.history=[{id:1,date:'2026-09-28',type:'gym',split:'push',exercises:[]}];
@@ -3013,7 +3013,7 @@ let server, browser;
       check(gen.every(g=>!/recommended/i.test(g.title)),'recommendation is part of a group name');
       check(gen[0].sub==='Recommended for General Fitness'&&!gen[1].sub,'General recommendation line: '+JSON.stringify(gen));
       const mus=groups('muscle'); check(mus[0].title==='Push / Pull / Legs'&&mus[0].sub==='Recommended for Build Muscle','Muscle: '+JSON.stringify(mus));
-      const tone=groups('tone'); check(tone[0].title==='Upper / Lower / Full Body'&&/Lose & Tone · Full Body days/.test(tone[0].sub),'Tone: '+JSON.stringify(tone));
+      const tone=groups('tone'); check(tone[0].title==='Upper / Lower / Full Body'&&tone[0].sub==='Recommended for Lose & Tone','Tone: '+JSON.stringify(tone));
     });
     test('8–12 ranges climb 8 → 10 → 12; compound lifts with a small step add load at 10', () => {
       reset(); S.weekFocus='general';
