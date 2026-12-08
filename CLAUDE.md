@@ -1,6 +1,6 @@
 # PF Fitness Tracker — Project Context & Development Notes
 
-> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22**, **December 6** and both **December 7 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
+> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22**, **December 6**, both **December 7** and the **December 8 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
 
 Context for the developer and for any future [Claude Code](https://claude.com/claude-code)
 session working on this repo. The user-facing overview lives in [`README.md`](README.md); this
@@ -53,9 +53,9 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     don't use a slot (`rotationTodayKey`, test seam `ROTATION_TODAY_OVERRIDE`).
     `programSplitFor(k)` is the recommendation in the Today switcher. Pickers render programs
     then `ADDON_GYM_SPLITS` (core/arms/glutes) via `renderGymSplitFamilies(renderChoice)` —
-    `renderChoice(key,{label,program,recommended})`. The old single-muscle splits (chest, back,
+    `renderChoice(key,{label,program,recommended})`. Only `listedProgramKeys()` are shown (Upper / Lower and Full Body fold into Upper / Lower / Full Body); the recommendation is a sub-line, not part of the group name. Day pools and swaps judge an exercise by `trainingGroupOf` (deadlifts filed under Back count as hamstrings, etc.), not raw `getMG`. The old single-muscle splits (chest, back,
     quads…) still exist in `WTPL` for history but are only listed while selected.
-  - **Double progression** (December 6): loaded lifts show the focus range plus an aim; sets store `repTop`, and load rises only when every work set reaches it (`summarizeWorkSets`). Older sets without `repTop` keep the single-target rule.
+  - **Double progression** (December 6): loaded lifts show the focus range plus an aim; sets store `repTop`, and load rises only when every work set reaches it (`summarizeWorkSets`). Older sets without `repTop` keep the single-target rule. **8–12 ranges climb 8 → 10 → 12** (`nextRepAim`, December 8), and a compound lift whose next step is small for the load earns it at 10 (`earlyLoadReps`).
   - `MIN_WORK_SETS` (= 3) — no exercise is ever **prescribed** fewer than three work sets
     (`_focusSetCount`, the `getRenderedExList` legacy fallback). Since December 6 the athlete
     may **edit** any exercise to 1–10 work sets (`USER_MIN_WORK_SETS` / `USER_MAX_WORK_SETS`);
