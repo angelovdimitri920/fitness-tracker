@@ -5659,16 +5659,17 @@ var FOCUS_PROGRAM_RULES={
   // Build Muscle and Build Strength train Push / Pull / Legs only, whatever the day count.
   power:[[7,'ppl']],
   muscle:[[7,'ppl']],
-  tone:[[3,'fullbody'],[7,'upperlower']],
+  // December 8: Lose & Tone and Endurance rotate Upper / Lower / Full Body too.
+  tone:[[7,'ulfull']],
   general:[[7,'ulfull']],
-  endurance:[[3,'fullbody'],[7,'upperlower']]
+  endurance:[[7,'ulfull']]
 };
 var FOCUS_PROGRAM_WHY={
   power:'Your choice for strength blocks: Push / Pull / Legs gives each main lift its own day (bench and press on Push, rows and pulldowns on Pull, squat and hinge on Legs) with full recovery between. Auto-Rotate runs the cycle across weeks, so a missed day never skips a lift.',
   muscle:'Your choice for muscle blocks: weekly hard sets matter more than how they are split, and Push / Pull / Legs puts more of them into each muscle per session. Auto-Rotate runs the cycle across weeks, so at 5–6 gym days each day comes up about 1.5–2× a week; with fewer days, each muscle still gets a full session.',
-  tone:'In a calorie deficit the job of lifting is to keep strength on every muscle. Upper / Lower keeps sessions shorter and leaves energy for cardio; with 3 days or fewer, Full Body.',
+  tone:'In a calorie deficit the job of lifting is to keep strength on every muscle. Upper, Lower and Full Body days in rotation keep sessions moderate, leave energy for cardio, and still train every muscle more than once a week.',
   general:'Your choice for general fitness: Upper, Lower and Full Body days in rotation cover every movement pattern across the week with simple, repeatable sessions, and the Full Body day keeps every muscle trained more than once a week.',
-  endurance:'A planning default: Full Body circuits on up to 3 non-consecutive days leave room for running; with 4 or more gym days, Upper / Lower so the same muscles are not trained on back-to-back days. Count hard runs as training load too.'
+  endurance:'Upper, Lower and Full Body days in rotation cover every movement pattern, and the Upper / Lower days keep the same muscles off back-to-back sessions. Leave room for running and count hard runs as training load too.'
 };
 function gymDaysPerWeek(){ var d=S.setup&&S.setup.gymDays; return Array.isArray(d)?Math.min(7,d.length):3; }
 function recommendedProgramKey(focus,days){
