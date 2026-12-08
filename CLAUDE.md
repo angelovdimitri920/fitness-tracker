@@ -47,7 +47,7 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     role it had (unflagged old Strength main lifts = lead), and a role change re-derives the load
     (`_leadRoleOf`). Work sets carry `lead` too (survives re-plans; mixed roles never
     progress). Templates keep `anchor`/`lead` (`roles:1`).
-  - **Programs.** `TRAINING_PROGRAMS` (ppl / upperlower / fullbody) + `FOCUS_PROGRAM_RULES`
+  - **Programs.** `TRAINING_PROGRAMS` (ppl / upperlower / ulfull / fullbody) + `FOCUS_PROGRAM_RULES`
     (focus × scheduled gym days) → `recommendedProgramKey`; `autoSplitPool()` is that
     program's rotation. Auto-rotate walks from the last SAVED gym workout — past untrained days
     don't use a slot (`rotationTodayKey`, test seam `ROTATION_TODAY_OVERRIDE`).

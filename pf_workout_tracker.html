@@ -5620,26 +5620,27 @@ var TRAINING_PROGRAMS={
     desc:'Push (chest, shoulders, triceps) → Pull (back, biceps) → Legs. Each session goes deep on a few muscles. With Auto-Rotate the cycle runs across weeks, so at 5–6 gym days each day comes up about 1.5–2× a week; a fixed 5-day weekly preset gives Legs only one slot.'},
   upperlower:{label:'Upper / Lower',rotation:['upper','lower'],names:{},
     desc:'Upper body and lower body on alternate gym days. At 4 gym days every muscle and main lift comes up twice a week in moderate-length sessions.'},
+  ulfull:{label:'Upper / Lower / Full Body',rotation:['upper','lower','fullbody'],names:{},
+    desc:'Upper body, lower body, then a full-body day, in a repeating cycle. Every muscle comes up about twice in each three gym days, and the Full Body day mixes in exercises from both halves.'},
   fullbody:{label:'Full Body',rotation:['fullbody'],names:{},
     desc:'Every major muscle in each session, so 2–3 gym days still train each muscle more than once a week. Best on non-consecutive days.'}
 };
 var ADDON_GYM_SPLITS=['core','arms','glutes'];
 // focus → [[max gym days, program], …] — the first row whose day limit fits is used.
 var FOCUS_PROGRAM_RULES={
-  // The athlete's rule (December 2026): General Fitness trains Upper / Lower / Full Body;
-  // Build Muscle and Build Strength train Push / Pull / Legs (Full Body at 3 days or fewer,
-  // where PPL would reach each muscle only once a week).
-  power:[[3,'fullbody'],[7,'ppl']],
-  muscle:[[3,'fullbody'],[7,'ppl']],
+  // The athlete's rule (December 2026): General Fitness rotates Upper / Lower / Full Body;
+  // Build Muscle and Build Strength train Push / Pull / Legs only, whatever the day count.
+  power:[[7,'ppl']],
+  muscle:[[7,'ppl']],
   tone:[[3,'fullbody'],[7,'upperlower']],
-  general:[[3,'fullbody'],[7,'upperlower']],
+  general:[[7,'ulfull']],
   endurance:[[3,'fullbody'],[7,'upperlower']]
 };
 var FOCUS_PROGRAM_WHY={
-  power:'Your choice for strength blocks: Push / Pull / Legs gives each main lift its own day (bench and press on Push, rows and pulldowns on Pull, squat and hinge on Legs) with full recovery between. With 3 days or fewer, Full Body, so each lift still comes up more than once a week.',
-  muscle:'Your choice for muscle blocks: weekly hard sets matter more than how they are split, and Push / Pull / Legs puts more of them into each muscle per session. Auto-Rotate runs the cycle across weeks, so at 5–6 gym days each day comes up about 1.5–2× a week. With 3 days or fewer, Full Body.',
+  power:'Your choice for strength blocks: Push / Pull / Legs gives each main lift its own day (bench and press on Push, rows and pulldowns on Pull, squat and hinge on Legs) with full recovery between. Auto-Rotate runs the cycle across weeks, so a missed day never skips a lift.',
+  muscle:'Your choice for muscle blocks: weekly hard sets matter more than how they are split, and Push / Pull / Legs puts more of them into each muscle per session. Auto-Rotate runs the cycle across weeks, so at 5–6 gym days each day comes up about 1.5–2× a week; with fewer days, each muscle still gets a full session.',
   tone:'In a calorie deficit the job of lifting is to keep strength on every muscle. Upper / Lower keeps sessions shorter and leaves energy for cardio; with 3 days or fewer, Full Body.',
-  general:'A planning default: Upper / Lower (Full Body with 3 days or fewer) covers every movement pattern across the week with simple, repeatable sessions.',
+  general:'Your choice for general fitness: Upper, Lower and Full Body days in rotation cover every movement pattern across the week with simple, repeatable sessions, and the Full Body day keeps every muscle trained more than once a week.',
   endurance:'A planning default: Full Body circuits on up to 3 non-consecutive days leave room for running; with 4 or more gym days, Upper / Lower so the same muscles are not trained on back-to-back days. Count hard runs as training load too.'
 };
 function gymDaysPerWeek(){ var d=S.setup&&S.setup.gymDays; return Array.isArray(d)?Math.min(7,d.length):3; }
@@ -6615,8 +6616,9 @@ function _buildSplitPool(tplKey,gym,focus,intensity){
   function preferVariation(a,b){return (usage[a]||'').localeCompare(usage[b]||'');}
   function add(ex){ if(ex&&!used.has(ex.n)){used.add(ex.n);pool.push(ex);} }
   // Outside the Core day, other days' core moves and library core fillers stop at two
-  // core options in the pool, so a long session doesn't fill up with ab work.
-  function coreFull(name){ return tplKey!=='core'&&getMG(name)==='core'&&pool.filter(function(slot){return getMG(slot.n)==='core';}).length>=2; }
+  // core options in the pool, so a long session doesn't fill up with ab work. Gym only:
+  // Home pools are unchanged.
+  function coreFull(name){ return !home&&tplKey!=='core'&&getMG(name)==='core'&&pool.filter(function(slot){return getMG(slot.n)==='core';}).length>=2; }
   moves.forEach(function(ex,i){
     var base=ex.n, group=getMG(base), pattern=movementPattern(base);
     var optionNames=GYM_MOVEMENT_OPTIONS.filter(function(options){return options.includes(base);}).flat();
@@ -28627,17 +28629,22 @@ var SPECIALTY_BY_FOCUS={
 };
 function specialtySetsOn(){ return _advSuggestEnabled!==false&&!(S.prefs&&S.prefs.specialtySets===false); }
 // exclude (optional): {index:1} cards that already hold an extra and must not get another.
-function planSpecialtySets(exs,focus,intensity,exData,exclude){
+function planSpecialtySets(exs,focus,intensity,exData,exclude,allowCore){
   var plan={}, rules=SPECIALTY_BY_FOCUS[focus]||[], limit=intensity==='quick'?1:2;
   var day=Date.UTC(vDate.getFullYear(),vDate.getMonth(),vDate.getDate())/864e5;
   if(!rules.length) return plan;
   var offset=((day%rules.length)+rules.length)%rules.length;
   if(focus==='power'&&intensity!=='quick') offset=0;
+  // Core work is on every gym day now; the drop / rest-pause / failure extras stay on the
+  // day's muscle exercises unless the day is all core (the Chest + Core rule picks its own),
+  // or none of them can take one (a Quick Lower of free-weight lifts): then the core card may.
+  var hasNonCore=!allowCore&&exs.some(function(ex){ return ex&&getMG(ex.n)!=='core'; });
   for(var r=0;r<rules.length&&Object.keys(plan).length<limit;r++){
     var rule=rules[(r+offset)%rules.length], options=[];
     exs.forEach(function(ex,i){
       var data=exData&&exData[i], n=ex.n, type=getExType(n);
       if(ex.carried||plan[i]||(exclude&&exclude[i])||(data&&(data.skipped||data.specRemoved===rule.type))||isAssistanceExercise(n)||
+        (hasNonCore&&rule.pick!=='chestAccessory'&&getMG(n)==='core')||
         isTimedHold(n)||isLevelExercise(n)||/hold|hang|carry|walk/i.test(n)) return;
       var supported=type==='machine'||type==='cable'||type==='plate_machine';
       var main=_isCompSlot(ex)||isMainStrengthMovement(n)||/lunge|dip|press|squat|pull-?up|chin-?up/i.test(n);
@@ -28665,6 +28672,7 @@ function planSpecialtySets(exs,focus,intensity,exData,exclude){
     options.sort(function(a,b){return a.rank-b.rank||(rule.pick==='main'?a.i-b.i:b.i-a.i);});
     if(options.length) plan[options[0].i]=rule.type;
   }
+  if(hasNonCore&&!Object.keys(plan).length) return planSpecialtySets(exs,focus,intensity,exData,exclude,true);
   return plan;
 }
 // Which exercise holds each specialty technique today: {type: exercise name}. Decided once

@@ -166,8 +166,8 @@ let server, browser;
     });
     test('each focus trains through its own weekly program, rotating from the workouts actually done', () => {
       reset();
-      const want={power:'fullbody,fullbody,ppl,ppl,ppl,ppl',muscle:'fullbody,fullbody,ppl,ppl,ppl,ppl',
-        tone:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',general:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',
+      const want={power:'ppl,ppl,ppl,ppl,ppl,ppl',muscle:'ppl,ppl,ppl,ppl,ppl,ppl',
+        tone:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',general:'ulfull,ulfull,ulfull,ulfull,ulfull,ulfull',
         endurance:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower'};
       for(const [f,w] of Object.entries(want)) check([2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)).join(',')===w,f+' program: '+[2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)));
       S.weekFocus='muscle';S.setup.gymDays=[1,2,3,4,5];S.setup.runDays=[];S.prefs.autoRotateSplits=true;S.dayConfig={};S.history=[];_autoSplitCache={};
@@ -2955,10 +2955,32 @@ let server, browser;
       lower.forEach(n=>{ if(['chest','back','shoulders','biceps','triceps'].includes(getMG(n))) wrong.push('lower: '+n); });
       check(!wrong.length,wrong.join('; '));
     });
-    test('General keeps Upper / Lower / Full Body; Muscle and Strength train Push / Pull / Legs', () => {
+    test('Home pools keep their core fillers (the two-core cap is gym only)', () => {
+      const k=homeReset('hcore'); S.sessions[k].home={exercises:{},cardio:{},cardioBlocks:{},intensity:'full'}; buildTodayWorkout();
+      const ex=S.sessions[k].home.exList, core=ex.filter(e=>getMG(e.n)==='core').length;
+      cMode='gym'; check(core>=3,'Home Core Full has only '+core+' core exercises: '+ex.map(e=>e.n));
+    });
+    test('drop / rest-pause / failure extras stay off the core card when a muscle exercise can take them', () => {
+      const bad=[];
+      for(const sp of ['upper','lower','fullbody','push','pull']) for(const f of ['muscle','power','general','tone']) for(const int of ['quick','standard','full']){
+        const k=liveReset(sp); _advSuggestEnabled=true; S.weekFocus=f; S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:int}}; buildTodayWorkout();
+        const g=S.sessions[k].gym;
+        const onCore=g.exList.some((e,i)=>getMG(e.n)==='core'&&((g.exercises[i]||{}).sets||[]).some(x=>x&&x.spec));
+        // The core card is the fallback only when no other card can take an extra at all.
+        if(onCore&&Object.keys(planSpecialtySets(g.exList.filter(x=>getMG(x.n)!=='core'),f,int)).length) bad.push(sp+'/'+f+'/'+int+': '+names(g));
+      }
+      _advSuggestEnabled=false; check(!bad.length,bad.slice(0,6).join('; '));
+    });
+    test('General rotates Upper / Lower / Full Body; Muscle and Strength train only Push / Pull / Legs', () => {
       reset();
-      check(recommendedProgramKey('general',5)==='upperlower'&&recommendedProgramKey('general',3)==='fullbody','general');
-      ['muscle','power'].forEach(f=>check(recommendedProgramKey(f,4)==='ppl'&&recommendedProgramKey(f,5)==='ppl',f));
+      [2,3,4,5,6,7].forEach(d=>{
+        check(TRAINING_PROGRAMS[recommendedProgramKey('general',d)].rotation.join()==='upper,lower,fullbody','general at '+d+' days');
+        ['muscle','power'].forEach(f=>check(TRAINING_PROGRAMS[recommendedProgramKey(f,d)].rotation.join()==='push,pull,lower',f+' at '+d+' days'));
+      });
+      // The rotation walks Upper → Lower → Full Body from the last saved workout.
+      S.weekFocus='general'; S.history=[{id:1,date:'2026-09-30',type:'gym',split:'lower',exercises:[]}];
+      check(programSplitFor('2026-10-01')==='fullbody','after Lower: '+programSplitFor('2026-10-01'));
+      S.history[0].split='fullbody'; check(programSplitFor('2026-10-01')==='upper','after Full Body: '+programSplitFor('2026-10-01'));
     });
     reset(); saveS();
     return results;
