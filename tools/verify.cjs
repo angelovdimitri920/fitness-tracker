@@ -166,8 +166,8 @@ let server, browser;
     });
     test('each focus trains through its own weekly program, rotating from the workouts actually done', () => {
       reset();
-      const want={power:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',muscle:'fullbody,fullbody,upperlower,ppl,ppl,ppl',
-        tone:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',general:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',
+      const want={power:'ppl,ppl,ppl,ppl,ppl,ppl',muscle:'ppl,ppl,ppl,ppl,ppl,ppl',
+        tone:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower',general:'ulfull,ulfull,ulfull,ulfull,ulfull,ulfull',
         endurance:'fullbody,fullbody,upperlower,upperlower,upperlower,upperlower'};
       for(const [f,w] of Object.entries(want)) check([2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)).join(',')===w,f+' program: '+[2,3,4,5,6,7].map(d=>recommendedProgramKey(f,d)));
       S.weekFocus='muscle';S.setup.gymDays=[1,2,3,4,5];S.setup.runDays=[];S.prefs.autoRotateSplits=true;S.dayConfig={};S.history=[];_autoSplitCache={};
@@ -1443,7 +1443,9 @@ let server, browser;
         // Full Body Strength keeps four heavy lifts at 3-min rests plus its cluster set:
         // documented to run over.
         // A same-machine pair adds its second movement whatever the length (user rule).
-        const cap=(sp==='fullbody'&&f==='power')||g_hasPair(sp,f)?52:45;
+        // Full Body keeps four movement patterns AND the core exercise every gym day must have
+        // (user rule, December 2026), so its Quick days may run a few minutes long.
+        const cap=sp==='fullbody'?(f==='power'?56:50):g_hasPair(sp,f)?52:45;
         if(!(est>=30&&est<=cap)) bad.push(ctx+': '+est+' min');
         g.exList.forEach(e=>{ if(e.sets<3) bad.push(ctx+': '+e.n+' '+e.sets+' sets'); if(e.rest>QUICK_REST_BY_FOCUS[f]) bad.push(ctx+': '+e.n+' rest '+e.rest); });
         if(f==='tone'&&g.exList.some(e=>e.rest<60)) bad.push(ctx+': tone rest under 60 s');
@@ -1569,7 +1571,7 @@ let server, browser;
       const g=S.sessions[k].gym, b=g.cardioBlocks['mid-0'];
       check(b&&b.timer&&b.timer.running,'running mid block dropped');
       check(!!document.getElementById('cardio-block-mid-0'),'running mid block kept but not rendered');
-      const m=/cardio (\d+)m/.exec(el('intEstLine').textContent); check(m&&Number(m[1])>=6+(g._cardioPlan.warmupMin||0),'estimate leaves out the mid block: '+(m&&m[0]));
+      const m=/cardio (\d+)m/.exec(el('intEstLine').textContent); check(m&&Number(m[1])>=(Number(b.duration)||b.defaultDur)+(g._cardioPlan.warmupMin||0),'estimate leaves out the mid block: '+(m&&m[0]));
       stopCardioTimer('mid',0); clearAllCardioTimers();
     });
     test('logging the first set never changes the estimate (gym and home)', () => {
@@ -2181,7 +2183,7 @@ let server, browser;
       const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
       check(machinePairOf(hc)&&machinePairOf(hc).combined,'fixture: '+hc+' is not a combined listing');
       k=liveReset('lower'); S.weekFocus='general';
-      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); g=GS(k);
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout(); g=GS(k);
       check(names(g).includes(ad)&&names(g).includes(ab),'fixture: lower lacks the hip pair: '+names(g));
       const before=names(g).join('|'), adW=JSON.stringify(g.exercises[names(g).indexOf(ad)].sets.map(s=>s.weight));
       Object.assign(g.exercises[0].sets[0],{weight:'135',reps:'8',done:true}); buildTodayWorkout();
@@ -2210,7 +2212,7 @@ let server, browser;
       const ad='Seated Hip Adduction Machine', ab='Seated Hip Abduction Machine', hc='Hip Abductor / Adductor Machine';
       // R8-1: a started workout holding the old combined card keeps it and gets no mode cards.
       let k=liveReset('lower'); S.weekFocus='general';
-      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; buildTodayWorkout(); let g=GS(k);
+      S.history=[{...history('2026-09-29',[set(150,12),set(150,12),set(150,12)],hc),split:'lower'}]; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout(); let g=GS(k);
       const lg=g.exList.findIndex(e=>e.n===ad||e.n===ab); check(lg>=0,'fixture: no hip mode');
       // Recreate a pre-update snapshot: one combined card with logged work, no mode cards.
       g.exList=g.exList.filter(e=>e.n!==ad&&e.n!==ab).concat([{n:hc,t:'',sets:3,reps:12,rest:60,p:3}]);
@@ -2785,6 +2787,219 @@ let server, browser;
       rows[3].weight='150';rows[3].done=false;check(next()===150,'incomplete exercise advanced');
       getActiveGym().loading={'Cable Low Row':{min:5,step:15,max:200}};
       check(nextProgressionWeight('Cable Low Row',95,'chestcore',true)===95,'coarse stack overshot sensible increment');
+    });
+    // December 7: removing a specialty extra on one card re-planned the day's extras, so the
+    // technique moved to the next card up (the athlete's backup showed rest-pause removed on
+    // three cards in a row). Every card change must stay on that card.
+    test('a card\'s specialty or set change never moves, adds or removes extras on another card', () => {
+      const snap=g=>g.exList.map((e,i)=>JSON.stringify([e.n,!!(g.exercises[i]||{}).skipped,((g.exercises[i]||{}).sets||[]).map(s=>[s.type||'wk',!!s.spec,!!s.done])]));
+      const actions={
+        remove:(g,i)=>{const si=g.exercises[i].sets.findIndex(s=>s.spec&&!s.done);if(si<0)return false;removeExtraSet(i,si);},
+        drop:(g,i)=>{const si=g.exercises[i].sets.findIndex(s=>s.spec&&s.type==='ds');if(si<0)return false;removeDropSet(i,si);},
+        retype:(g,i)=>{const si=g.exercises[i].sets.findIndex(s=>s.spec);if(si<0)return false;updateSetType(i,si,g.exercises[i].sets[si].type==='fl'?'ds':'fl',null);},
+        skip:(g,i)=>toggleSkipExercise(i),
+        add:(g,i)=>addExtraSet(i,'wk'),
+        weight:(g,i)=>updateSet(i,0,'weight','5'),
+      };
+      let specCards=0;
+      for(const [split,focus] of [['upper','general'],['lower','general'],['push','muscle'],['pull','tone'],['fullbody','endurance']]){
+        const k=liveReset(split); S.weekFocus=focus; _advSuggestEnabled=true; buildTodayWorkout();
+        const base=JSON.stringify(S), n=S.sessions[k].gym.exList.length;
+        for(const [an,fn] of Object.entries(actions)) for(let i=0;i<n;i++){
+          S=JSON.parse(base); buildTodayWorkout(); let g=S.sessions[k].gym; const before=snap(g);
+          if(fn(g,i)===false) continue; if(an==='remove') specCards++;
+          buildTodayWorkout(); g=S.sessions[k].gym; const after=snap(g);
+          const mp=machinePairOf(g.exList[i].n), partner=mp&&!mp.combined?g.exList.findIndex(e=>e.n===mp.partner):-1;
+          after.forEach((a,j)=>{ if(j!==i&&j!==partner) check(a===before[j],split+'/'+focus+' '+an+' on '+g.exList[i].n+' changed '+g.exList[j].n+': '+before[j]+' -> '+a); });
+        }
+      }
+      check(specCards>=5,'too few specialty extras exercised: '+specCards);
+      _advSuggestEnabled=false;
+    });
+    test('specialty extras are decided once per plan and re-decided only for a new plan', () => {
+      const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+      let g=S.sessions[k].gym; const slots=JSON.stringify(g.specPlan&&g.specPlan.slots);
+      check(slots&&slots!=='{}','no stored assignments');
+      const ei=g.exList.findIndex((e,i)=>g.exercises[i].sets.some(s=>s.spec)), si=g.exercises[ei].sets.findIndex(s=>s.spec);
+      removeExtraSet(ei,si); buildTodayWorkout(); g=S.sessions[k].gym;
+      check(JSON.stringify(g.specPlan.slots)===slots,'assignments changed after a removal');
+      check(!g.exercises[ei].sets.some(s=>s.spec),'removed extra came back');
+      toggleAdvSuggest(); toggleAdvSuggest(); g=S.sessions[k].gym;
+      check(JSON.stringify(g.specPlan.slots)===slots&&!g.exercises[ei].sets.some(s=>s.spec),'switch off/on re-decided the day');
+      setIntensity('full'); g=S.sessions[k].gym;
+      check(g.specPlan&&g.specPlan.key===sessionPlanKey(k),'a new plan kept the old assignments');
+      // A session started before assignments were stored keeps what its cards show.
+      const k2=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout(); g=S.sessions[k2].gym;
+      const held=g.exList.findIndex((e,i)=>g.exercises[i].sets.some(s=>s.spec)); delete g.specPlan;
+      const t=g.exercises[held].sets.find(s=>s.spec).type;
+      buildTodayWorkout(); g=S.sessions[k2].gym;
+      check(g.specPlan.slots[t]===g.exList[held].n,'legacy session re-decided its extras');
+      _advSuggestEnabled=false;
+    });
+    test('a workout started on the previous build keeps every extra it shows', () => {
+      // Previous build after "skip push-down, remove Pec Deck's drop set, unskip": Pec Deck
+      // shows rest-pause and carries a drop-set removal marker; the push-down shows the drop set.
+      const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+      let g=S.sessions[k].gym; const a=g.exList.length-2, b=g.exList.length-1;
+      Object.values(g.exercises).forEach(d=>{d.sets=d.sets.filter(s=>!s.spec);delete d.specRemoved;});
+      g.exercises[a].sets.push({weight:'',reps:'',done:false,type:'rp',spec:true,auto:true,autoR:true}); g.exercises[a].specRemoved='ds';
+      g.exercises[b].sets.push({weight:'',reps:'',done:false,type:'ds',spec:true,auto:true,autoR:true});
+      delete g.specPlan; saveS(); buildTodayWorkout(); g=S.sessions[k].gym;
+      check(g.exercises[a].sets.some(s=>s.spec&&s.type==='rp'),'rest-pause lost on '+g.exList[a].n);
+      check(g.exercises[b].sets.some(s=>s.spec&&s.type==='ds'),'visible drop set removed from '+g.exList[b].n);
+      check(g.exList.every((e,i)=>i===a||i===b||!g.exercises[i].sets.some(s=>s.spec)),'an extra appeared elsewhere');
+      _advSuggestEnabled=false;
+    });
+    test('an unstarted workout that loses an exercise on its own still gets its extras', () => {
+      let tried=0;
+      for(const split of ['pull','upper','lower','push']){
+        const k=liveReset(split); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+        let g=S.sessions[k].gym; const count=g=>g.exList.reduce((t,e,i)=>t+(g.exercises[i].sets||[]).filter(s=>s.spec).length,0);
+        const before=count(g);
+        const i=g.exList.findIndex((e,j)=>g.exercises[j].sets.some(s=>s.spec)&&!machinePairOf(e.n)&&EXERCISE_CATALOGUE.some(c=>c.items.some(x=>x.n===e.n)));
+        if(i<0) continue; const name=g.exList[i].n, cat=EXERCISE_CATALOGUE.find(c=>c.items.some(x=>x.n===name));
+        S.enabledExercises=S.enabledExercises||{}; S.enabledExercises[cat.id+'::'+name]=false; buildTodayWorkout(); g=S.sessions[k].gym;
+        if(g.exList.some(e=>e.n===name)) continue; tried++;
+        check(count(g)===before,split+': disabling '+name+' left '+count(g)+' extras (was '+before+')');
+      }
+      check(tried>0,'no exercise could be disabled');
+      _advSuggestEnabled=false;
+    });
+    // Every technique the day assigns must be visible on its card (or removed there by the athlete).
+    const assignedShown=(g,ctx)=>Object.entries((g.specPlan&&g.specPlan.slots)||{}).forEach(([t,n])=>{
+      const i=g.exList.findIndex(e=>e.n===n); if(i<0) return; const d=g.exercises[i]||{sets:[]};
+      check(d.skipped||d.specRemoved===t||d.sets.some(x=>x.spec&&x.type===t),ctx+': '+t+' assigned to '+n+' but not shown');
+    });
+    test('a Quick day that loses the exercise holding its extra still gets one extra', () => {
+      let tried=0;
+      for(let off=0;off<6;off++){
+        const k0=liveReset('lower'); const k=addDaysK(k0,off); vDate=new Date(k+'T12:00:00'); S.dayConfig={}; S.dayConfig[k]={type:'gym',split:'lower'};
+        S.weekFocus='power'; _advSuggestEnabled=true; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'quick'}}; buildTodayWorkout();
+        let g=S.sessions[k].gym; const count=g=>g.exList.reduce((t,e,i)=>t+(g.exercises[i].sets||[]).filter(s=>s.spec).length,0);
+        const before=count(g), i=g.exList.findIndex((e,j)=>g.exercises[j].sets.some(s=>s.spec)); if(i<0) continue;
+        const name=g.exList[i].n, cat=EXERCISE_CATALOGUE.find(c=>c.items.some(x=>x.n===name)); if(!cat) continue;
+        S.enabledExercises={}; S.enabledExercises[cat.id+'::'+name]=false; buildTodayWorkout(); g=S.sessions[k].gym;
+        if(g.exList.some(e=>e.n===name)) continue; tried++;
+        check(count(g)===before,k+': disabling '+name+' left '+count(g)+' extras (was '+before+')');
+        buildTodayWorkout(); check(count(S.sessions[k].gym)===before,k+': extras changed on a later rebuild');
+      }
+      check(tried>0,'no Quick day could lose its extra exercise');
+      S.enabledExercises={}; _advSuggestEnabled=false;
+    });
+    test('a new technique never lands on a card that already holds a logged extra', () => {
+      const k=liveReset('upper'); S.weekFocus='muscle'; _advSuggestEnabled=true; S.sessions[k]={gym:{exercises:{},cardio:{},intensity:'full'}}; buildTodayWorkout();
+      let g=S.sessions[k].gym; g.exList.forEach((e,i)=>{const sp=g.exercises[i].sets.find(x=>x.spec);if(sp){sp.weight='40';sp.reps='10';sp.done=true;}}); saveS();
+      setWeeklyFocus('power'); buildTodayWorkout(); g=S.sessions[k].gym; assignedShown(g,'muscle→power');
+      const open=g.exList.map((e,x)=>(g.exercises[x].sets||[]).filter(s=>s.spec&&!s.done).map(s=>s.type)).flat();
+      check(open.length>=2,'Strength got '+JSON.stringify(open)+' after the logged extras');
+      // Pull: disable Pec Deck while its partner card holds an extra.
+      const k2=liveReset('pull'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout(); g=S.sessions[k2].gym;
+      const before=g.exList.reduce((t,e,i)=>t+g.exercises[i].sets.filter(x=>x.spec).length,0);
+      const cat=EXERCISE_CATALOGUE.find(c=>c.items.some(x=>x.n==='Pec Deck / Fly Machine'));
+      if(cat&&g.exList.some(e=>e.n==='Pec Deck / Fly Machine')){ S.enabledExercises=S.enabledExercises||{}; S.enabledExercises[cat.id+'::Pec Deck / Fly Machine']=false; buildTodayWorkout(); g=S.sessions[k2].gym;
+        assignedShown(g,'pull disable'); check(g.exList.reduce((t,e,i)=>t+g.exercises[i].sets.filter(x=>x.spec).length,0)===before,'pull lost an extra after disabling Pec Deck'); }
+      _advSuggestEnabled=false;
+    });
+    test('after a new length or focus, a logged extra stays and the new plan gets its own extras', () => {
+      for(const change of [()=>{setIntensity('quick');setIntensity('standard');},()=>{setWeeklyFocus('power');setWeeklyFocus('general');},()=>setWeeklyFocus('power')]){
+        const k=liveReset('upper'); S.weekFocus='general'; _advSuggestEnabled=true; buildTodayWorkout();
+        let g=S.sessions[k].gym; const i=g.exList.findIndex((e,j)=>g.exercises[j].sets.some(s=>s.spec)); const name=g.exList[i].n;
+        const sp=g.exercises[i].sets.find(s=>s.spec); sp.weight='50'; sp.reps='10'; sp.done=true; saveS();
+        change(); buildTodayWorkout(); g=S.sessions[k].gym;
+        const j=g.exList.findIndex(e=>e.n===name); check(j>=0&&g.exercises[j].sets.some(s=>s.spec&&s.done),'logged extra lost');
+        const want=SPECIALTY_BY_FOCUS[getWorkoutFocus(k)].map(r=>r.type);
+        const open=g.exList.map((e,x)=>(g.exercises[x].sets||[]).filter(s=>s.spec&&!s.done).map(s=>s.type)).flat();
+        check(open.length>0&&open.every(t=>want.includes(t)),'new plan has no extras of its own: '+JSON.stringify(open)+' want '+want); assignedShown(g,'replan');
+      }
+      _advSuggestEnabled=false;
+    });
+    test('program days keep their built-in core, arm and glute work at Standard', () => {
+      // Build Muscle's long rests leave room for one built-in movement at Standard (Full has the
+      // rest), and none on Full Body, whose four movement patterns already fill it.
+      const want={upper:[['biceps','triceps']],lower:['core','glutes'],push:['triceps','core'],pull:['biceps','core'],fullbody:['core']};
+      for(const focus of ['general','muscle','tone']) for(const split of Object.keys(want)){
+        const k=liveReset(split); S.weekFocus=focus; buildTodayWorkout(); S.sessions[k].gym.intensity='standard'; buildTodayWorkout();
+        const groups=S.sessions[k].gym.exList.map(e=>getMG(e.n));
+        (focus==='muscle'?(split==='fullbody'?[]:[want[split].flat()]):want[split]).forEach(gr=>check([].concat(gr).some(x=>groups.includes(x)),split+'/'+focus+' has no '+gr+': '+names(S.sessions[k].gym).join(', ')));
+      }
+    });
+    test('a first selectorized incline press starts like the chest press machine', () => {
+      reset(); S.history=[];
+      const p=getProgression('Incline Chest Press Machine',10,3,1), flat=getProgression('Chest Press Machine',10,3,1);
+      check(p.weight===flat.weight&&p.weight>=80,'incline machine estimate '+p.weight+' vs flat '+flat.weight);
+    });
+    // ── December 7 (second request): core every gym day, exercises shared across days ──
+    test('every gym day plans at least one core exercise, at every focus and length', () => {
+      const bad=[];
+      for(const sp of ['upper','lower','fullbody','push','pull','core','arms','glutes']) for(const f of Object.keys(FOCUS_META).filter(f=>!FOCUS_META[f].homeOnly)) for(const int of ['quick','standard','full']){
+        const k=liveReset(sp); S.weekFocus=f; S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:int}}; buildTodayWorkout();
+        const ex=S.sessions[k].gym.exList;
+        if(!ex.some(e=>getMG(e.n)==='core')) bad.push(sp+'/'+f+'/'+int+': '+ex.map(e=>e.n).join(', '));
+        if(sp!=='core'&&ex.filter(e=>getMG(e.n)==='core').length>2) bad.push(sp+'/'+f+'/'+int+': more than two core exercises');
+      }
+      check(!bad.length,bad.slice(0,6).join('; '));
+    });
+    test("other days' exercises are offered on days that train the same muscles, and only those", () => {
+      reset(); vDate=new Date('2026-10-01T12:00:00');
+      const pool=sp=>_buildSplitPool(sp,getActiveGym(),'general','full').map(e=>e.n);
+      const lower=pool('lower'), full=pool('fullbody'), pull=pool('pull'), push=pool('push'), upper=pool('upper');
+      check(lower.includes('Glute Kickback Machine'),'Glutes-day kickback not offered on Legs: '+lower);
+      check(full.includes('Dumbbell Bicep Curls')||full.includes('Cable Tricep Push-Down'),'no arm work offered on Full Body: '+full);
+      check(pull.includes('Abdominal Crunch Machine'),'Lower-day ab machine not offered on Pull: '+pull);
+      check(push.includes('Pec Fly / Rear Delt (Rear)')||push.includes('Dumbbell Shoulder Press'),'no shoulder work from other days on Push: '+push);
+      check(upper.includes('Dumbbell Shoulder Press')||upper.includes('Plate-Loaded Shoulder Press'),'no overhead press offered on Upper: '+upper);
+      const wrong=[];
+      [['upper',upper],['push',push],['pull',pull]].forEach(([sp,l])=>l.forEach(n=>{ const g=getMG(n); if(['quads','hamstrings','glutes','calves'].includes(g)||movementPattern(n)==='Hip hinge') wrong.push(sp+': '+n); }));
+      push.forEach(n=>{ if(getMG(n)==='biceps'||getMG(n)==='back') wrong.push('push: '+n); });
+      pull.forEach(n=>{ if(['chest','triceps'].includes(getMG(n))) wrong.push('pull: '+n); });
+      lower.forEach(n=>{ if(['chest','back','shoulders','biceps','triceps'].includes(getMG(n))) wrong.push('lower: '+n); });
+      check(!wrong.length,wrong.join('; '));
+    });
+    test('Home pools keep their core fillers (the two-core cap is gym only)', () => {
+      const k=homeReset('hcore'); S.sessions[k].home={exercises:{},cardio:{},cardioBlocks:{},intensity:'full'}; buildTodayWorkout();
+      const ex=S.sessions[k].home.exList, core=ex.filter(e=>getMG(e.n)==='core').length;
+      cMode='gym'; check(core>=3,'Home Core Full has only '+core+' core exercises: '+ex.map(e=>e.n));
+    });
+    test("the gym day's core card doesn't steer Home away from its core day", () => {
+      const k=liveReset('upper'); S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
+      check(S.sessions[k].gym.exList.some(e=>getMG(e.n)==='core'),'fixture: no core on the gym day');
+      const day=Math.floor(new Date(k+'T12:00:00').getTime()/864e5), start=((day%4)+4)%4;
+      // Shift the date so the rotation starts on the core day, then check it is kept.
+      const off=(HOME_SPLITS.indexOf('hcore')-start+4)%4, k2=addDaysK(k,off);
+      S.dayConfig[k2]={type:'gym',split:'upper'}; vDate=new Date(k2+'T12:00:00'); S.sessions[k2]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
+      const pick=homeSplitFor(k2); check(pick==='hcore','home split on an Upper gym day: '+pick);
+    });
+    test('core trained yesterday still steers Home off its core day on a Full Body gym day', () => {
+      const k=liveReset('fullbody');
+      const day=Math.floor(new Date(k+'T12:00:00').getTime()/864e5), start=((day%4)+4)%4;
+      const off=(HOME_SPLITS.indexOf('hcore')-start+4)%4, k2=addDaysK(k,off);
+      S.dayConfig[k2]={type:'gym',split:'fullbody'}; vDate=new Date(k2+'T12:00:00');
+      S.history=[{id:1,date:addDaysK(k2,-1),type:'home',exercises:[{name:'Abdominal Crunch',sets:[set(0,15),set(0,15),set(0,15)]}]}];
+      S.sessions[k2]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
+      check((getRecentMuscles(48)||{}).core>0,'fixture: yesterday\'s core not counted');
+      const pick=homeSplitFor(k2); check(pick!=='hcore','Home lands on its core day the day after core: '+pick);
+    });
+    test('drop / rest-pause / failure extras stay off the core card when a muscle exercise can take them', () => {
+      const bad=[];
+      for(const sp of ['upper','lower','fullbody','push','pull']) for(const f of ['muscle','power','general','tone']) for(const int of ['quick','standard','full']){
+        const k=liveReset(sp); _advSuggestEnabled=true; S.weekFocus=f; S.sessions[k]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:int}}; buildTodayWorkout();
+        const g=S.sessions[k].gym;
+        const onCore=g.exList.some((e,i)=>getMG(e.n)==='core'&&((g.exercises[i]||{}).sets||[]).some(x=>x&&x.spec));
+        // The core card is the fallback only when no other card can take an extra at all.
+        if(onCore&&Object.keys(planSpecialtySets(g.exList.filter(x=>getMG(x.n)!=='core'),f,int)).length) bad.push(sp+'/'+f+'/'+int+': '+names(g));
+      }
+      _advSuggestEnabled=false; check(!bad.length,bad.slice(0,6).join('; '));
+    });
+    test('General rotates Upper / Lower / Full Body; Muscle and Strength train only Push / Pull / Legs', () => {
+      reset();
+      [2,3,4,5,6,7].forEach(d=>{
+        check(TRAINING_PROGRAMS[recommendedProgramKey('general',d)].rotation.join()==='upper,lower,fullbody','general at '+d+' days');
+        ['muscle','power'].forEach(f=>check(TRAINING_PROGRAMS[recommendedProgramKey(f,d)].rotation.join()==='push,pull,lower',f+' at '+d+' days'));
+      });
+      // The rotation walks Upper → Lower → Full Body from the last saved workout.
+      S.weekFocus='general'; S.history=[{id:1,date:'2026-09-30',type:'gym',split:'lower',exercises:[]}];
+      check(programSplitFor('2026-10-01')==='fullbody','after Lower: '+programSplitFor('2026-10-01'));
+      S.history[0].split='fullbody'; check(programSplitFor('2026-10-01')==='upper','after Full Body: '+programSplitFor('2026-10-01'));
     });
     reset(); saveS();
     return results;

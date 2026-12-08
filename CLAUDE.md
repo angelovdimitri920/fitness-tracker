@@ -1,6 +1,6 @@
 # PF Fitness Tracker — Project Context & Development Notes
 
-> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22** and **December 6 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
+> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22**, **December 6** and both **December 7 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
 
 Context for the developer and for any future [Claude Code](https://claude.com/claude-code)
 session working on this repo. The user-facing overview lives in [`README.md`](README.md); this
@@ -47,7 +47,7 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     role it had (unflagged old Strength main lifts = lead), and a role change re-derives the load
     (`_leadRoleOf`). Work sets carry `lead` too (survives re-plans; mixed roles never
     progress). Templates keep `anchor`/`lead` (`roles:1`).
-  - **Programs.** `TRAINING_PROGRAMS` (ppl / upperlower / fullbody) + `FOCUS_PROGRAM_RULES`
+  - **Programs.** `TRAINING_PROGRAMS` (ppl / upperlower / ulfull / fullbody) + `FOCUS_PROGRAM_RULES`
     (focus × scheduled gym days) → `recommendedProgramKey`; `autoSplitPool()` is that
     program's rotation. Auto-rotate walks from the last SAVED gym workout — past untrained days
     don't use a slot (`rotationTodayKey`, test seam `ROTATION_TODAY_OVERRIDE`).
