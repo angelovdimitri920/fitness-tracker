@@ -25,6 +25,7 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
 ## Where it stopped (handoff)
 - **Once PR #14 merges:** `main` holds the rules files, and no PR is open.
 - **The next chat** starts in `W:\Claude\fitness-tracker` with the worktree option off. It runs the start-up checks, pulls `main`, and asks the owner which item from "Next" to take. Then: one branch, a draft PR early.
+- **Model per chat (owner, 2026-12-07):** Sonnet 5.5 at Medium by default; Opus 5.5 at Medium only for a redesign or a training analysis. Set it when the chat starts, never mid-chat. Compact at 150k.
 - **Don't start feature work unasked.** The owner said they'll say when updates are needed.
 
 ## PR #13 review history (summary of the untracked `docs/CODEX_REVIEW_FINDINGS.md`)
