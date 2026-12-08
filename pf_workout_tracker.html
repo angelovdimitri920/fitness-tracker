@@ -33799,8 +33799,9 @@ function homeSplitFor(k){
     var r=getRecentMuscles(48)||{}; Object.keys(r).forEach(function(g){ if(r[g]>0) avoid[g]=(avoid[g]||0)+1; });
   }catch(e){}
   // Every gym day trains core now (December 2026), so today's gym core card alone doesn't
-  // steer Home off its core day. A gym Core day and core trained in the last 48 h still do.
-  if(avoid.core&&getEffTpl(k)!=='core'){ var _rc=(getRecentMuscles(48)||{}).core>0?1:0; if(_rc) avoid.core=_rc; else delete avoid.core; }
+  // steer Home off its core day. A gym Core day and core trained in the last 48 h still do,
+  // at full weight (core trained recently keeps today's gym core card counting as well).
+  if(avoid.core&&getEffTpl(k)!=='core'&&!((getRecentMuscles(48)||{}).core>0)) delete avoid.core;
   var best=null,bestScore=1e9;
   for(var i=0;i<4;i++){
     var sk=HOME_SPLITS[(start+i)%4], sc=0;

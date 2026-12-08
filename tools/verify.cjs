@@ -2969,6 +2969,16 @@ let server, browser;
       S.dayConfig[k2]={type:'gym',split:'upper'}; vDate=new Date(k2+'T12:00:00'); S.sessions[k2]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
       const pick=homeSplitFor(k2); check(pick==='hcore','home split on an Upper gym day: '+pick);
     });
+    test('core trained yesterday still steers Home off its core day on a Full Body gym day', () => {
+      const k=liveReset('fullbody');
+      const day=Math.floor(new Date(k+'T12:00:00').getTime()/864e5), start=((day%4)+4)%4;
+      const off=(HOME_SPLITS.indexOf('hcore')-start+4)%4, k2=addDaysK(k,off);
+      S.dayConfig[k2]={type:'gym',split:'fullbody'}; vDate=new Date(k2+'T12:00:00');
+      S.history=[{id:1,date:addDaysK(k2,-1),type:'home',exercises:[{name:'Abdominal Crunch',sets:[set(0,15),set(0,15),set(0,15)]}]}];
+      S.sessions[k2]={gym:{exercises:{},cardio:{},cardioBlocks:{},intensity:'standard'}}; buildTodayWorkout();
+      check((getRecentMuscles(48)||{}).core>0,'fixture: yesterday\'s core not counted');
+      const pick=homeSplitFor(k2); check(pick!=='hcore','Home lands on its core day the day after core: '+pick);
+    });
     test('drop / rest-pause / failure extras stay off the core card when a muscle exercise can take them', () => {
       const bad=[];
       for(const sp of ['upper','lower','fullbody','push','pull']) for(const f of ['muscle','power','general','tone']) for(const int of ['quick','standard','full']){
