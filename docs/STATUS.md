@@ -22,6 +22,11 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
 - **Tests:** 290 PASS, `Browser errors: []`.
 - **Review tier:** high-risk (core training logic).
 
+## Custom calorie target (2026-12-22)
+- **Branch `claude/project-thread-s5mml3`:** the athlete can set their own daily calorie target (Food page or Settings), and every screen reads it through `getCalTarget()`.
+- **The automatic calculation is unchanged,** but the 7-day bar, alcohol card, Body page and budget explainer now show that target. They used to show maintenance.
+- **Not changed:** the Body page's Macro Split tile still splits maintenance calories, and its protein goal is 0.85 g/lb rather than the diet preset's.
+
 ## Where it stopped (handoff)
 - **Once PR #14 merges:** `main` holds the rules files, and no PR is open.
 - **The next chat** starts in `W:\Claude\fitness-tracker` with the worktree option off. It runs the start-up checks, pulls `main`, and asks the owner which item from "Next" to take. Then: one branch, a draft PR early.

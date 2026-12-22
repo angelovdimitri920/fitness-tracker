@@ -150,6 +150,7 @@ longer names used throughout this document: **Gear** â†’ `equipment`, **Run** â†
 |---|---|---|
 | Log/remove food | `addToCart()`, `unifiedAddToCart(Qty)()`, `addRestItemToMeal()`, `removeFood()` | Foods into meals; macro totals |
 | Macro goals/bars | `getMacroGoals()`, `getAdaptiveTDEE()` | Targets + progress bars (zero-goal guarded) |
+| Daily calorie target (also in Settings) | `getCalTarget()` = `getCustomCalTarget()` or `getAutoCalTarget()`; `openCalTargetModal()`, `saveCalTarget()`, `clearCalTarget()`, `calTargetWarning()`, `renderCalTargetRows()` | The one source every screen reads. `S.calTarget` holds the athlete's own number; absent = automatic |
 | Custom foods / search | `saveAndAddCreatedFood()`, `renderMyFoods()`, `renderMyMeals()` | Build + reuse foods/meals |
 | Barcode / Open Food Facts | `fetchOpenFoodFacts()`, `bcRenderProduct()` | Scan/lookup (names escaped) |
 | Beverages | `openBevPicker()`, `confirmBeverage()` | Volume-scaled cals/sodium + hydration |

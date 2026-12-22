@@ -262,6 +262,8 @@ markers. **Feature-complete.** Could add: progress photos and a weight-vs-intake
 - **14 diet presets** — High-Protein, Balanced, Keto, Mediterranean, Pescatarian, Vegetarian,
   Vegan, Paleo, DASH, Low-Carb, Carnivore, Flexitarian, Zone, Endurance-Carb — each with a macro
   split, science notes, and priority/avoid foods.
+- **Your own calorie target** — set a fixed daily target from the Food page or Settings, with a
+  warning when it is unsafely low and one tap back to the automatic target.
 - **Adaptive TDEE** — adjusts your calorie target from your actual weight-change trend, not a
   static formula.
 - **Intermittent-fasting timer** and **supplement scan** (flags which logged foods cover your

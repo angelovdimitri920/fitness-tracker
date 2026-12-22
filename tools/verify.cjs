@@ -3041,6 +3041,74 @@ let server, browser;
       const rdl=swaps('Romanian Deadlift (Dumbbell)'); check(['Deadlifts (Barbell)','Trap Bar Deadlift'].every(n=>rdl.includes(n)),'RDL swap misses deadlifts');
       const sq=swaps('Barbell Back Squat'); check(sq.includes('Barbell Front Squat'),'squat swap misses front squat');
     });
+    // ── Custom calorie target. Made-up profile: 200 lb, 5'10", 40, moderate activity. ──
+    const calProfile=(goal=180)=>{
+      reset(); S.weights=[{date:dKey(new Date()),w:200}];
+      Object.assign(S.profile,{heightIn:70,age:40,gender:'male',activityLevel:'moderate',goalWeight:goal,weightUnit:'lbs'});
+      S.nutLog={[dKey(new Date())]:{breakfast:[{n:'Test meal',cal:900,pro:60,carb:80,fat:30}],lunch:[],dinner:[],snacks:[]}};
+    };
+    // Every number the app shows as the calorie target, read from the rendered pages.
+    const shownTargets=()=>{
+      buildHomePage(); buildNutritionPage(); buildNutHistBar(); buildBodyPage(); buildNutritionProgressTab(); openCalBudgetModal();
+      const num=(id,re)=>{ const m=el(id).textContent.match(re); return m?+m[1]:'missing in '+id; };
+      const out={
+        home:num('page-home',/900 \/ (\d+) cal/), ring:num('nr-cal-goal',/(\d+)/), bar:num('nutMacroBars',/900 \/ (\d+) cal/),
+        budget:num('tdeeBreakdownContent',/^(\d+)TODAY/), row:num('tdeeBreakdownCard',/Daily target: (\d+)/), week:num('nutHistBar',/Goal: (\d+)/),
+        score:num('nutScoreBreakdown',/900 \/ (\d+) cal/), chart:num('calDeficitChart',/Target: (\d+)/), explainer:num('calBudgetModalBody',/Your target: (\d+)/),
+      };
+      openMetaModal('deficit'); out.body=num('metaModalTitle',/\((\d+) cal target/);
+      ['calBudgetModal','metaInfoModal'].forEach(closeModal);
+      return out;
+    };
+    const allShow=(n)=>{ const s=shownTargets(), off=Object.keys(s).filter(k=>s[k]!==n); check(!off.length,`expected ${n}: `+JSON.stringify(s)); };
+    test('automatic calorie target is unchanged and the same on every screen', () => {
+      calProfile(180); const m=getEffectiveTDEE();
+      check(m===2826,'maintenance formula moved: '+m);
+      check(getCalTarget()===2326,'cut target: '+getCalTarget()); allShow(2326);
+      S.profile.goalWeight=200; check(getCalTarget()===m,'at goal: '+getCalTarget());
+      S.weights[0].w=100; S.profile.goalWeight=90; Object.assign(S.profile,{heightIn:60,age:80,activityLevel:'sedentary'});
+      check(getCalTarget()===1400,'1400 floor: '+getCalTarget());
+    });
+    test('own calorie target reaches every screen and goes back to automatic', () => {
+      calProfile(); openCalTargetModal(); check(el('calTargetAutoBtn').style.display==='none','reset offered with nothing to reset');
+      el('calTargetInp').value='1950'; updateCalTargetWarning();
+      check(el('calTargetWarn').style.display==='none','1950 warned: '+el('calTargetWarn').textContent);
+      el('calTargetSaveBtn').click();
+      check(JSON.parse(localStorage.getItem('pf_v4')).calTarget===1950,'not saved'); allShow(1950);
+      check(el('nr-pro-goal').textContent.includes(getMacroGoals(1950).pro+'g'),'macros ignore the target');
+      S.weights.push({date:dKey(new Date()),w:170}); allShow(1950);
+      openCalTargetModal(); el('calTargetAutoBtn').click();
+      check(!('calTarget' in JSON.parse(localStorage.getItem('pf_v4'))),'still stored'); allShow(getAutoCalTarget());
+    });
+    test('own target wins over the adaptive engine, which stops claiming it', () => {
+      calProfile(); S.prefs.adaptiveTDEE=true; const real=getAdaptiveTDEE;
+      getAdaptiveTDEE=()=>({ready:true,tdee:2600,delta:0,confidence:'high',lbsPerWeek:0,intakeDays:20,avgIntake:2600});
+      try{
+        allShow(2100); check(el('nutAdaptiveBadge').style.display==='inline','adaptive badge missing');
+        S.calTarget=1900; allShow(1900);
+        check(el('nutAdaptiveBadge').style.display==='none'&&el('nutCustomCalBadge').style.display==='inline','badges');
+        check(!/now follows this estimate/.test(el('adaptiveTdeeContent').textContent),'adaptive card claims the target');
+        check(!/Adaptive target in use/.test(el('page-home').textContent),'home claims adaptive');
+      } finally { getAdaptiveTDEE=real; }
+    });
+    test('unsafely low targets warn; impossible ones are refused', () => {
+      calProfile(); openCalTargetModal(); const type=v=>{ el('calTargetInp').value=v; updateCalTargetWarning(); return el('calTargetWarn').style.display==='block'?el('calTargetWarn').textContent:''; };
+      check(/under 1500/.test(type('1499')),'no warning under 1500'); check(/anyway/.test(el('calTargetSaveBtn').textContent),'button unchanged');
+      check(/below your estimated maintenance/.test(type('1825')),'deep cut not flagged'); check(type('1826')==='','1000 below flagged');
+      S.profile.gender='female'; check(!/under/.test(type('1300')),'female floor'); check(/under 1200/.test(type('1199')),'female warning'); S.profile.gender='male';
+      ['','0','-1900','799','6001','abc'].forEach(v=>{ el('calTargetInp').value=v; saveCalTarget(); check(S.calTarget===undefined,'accepted '+v); });
+      type('1300'); saveCalTarget(); check(S.calTarget===1300,'low target clamped'); allShow(1300);
+      check(/under 1500/.test(el('tdeeBreakdownCard').textContent),'warning gone after saving');
+    });
+    test('restore keeps a calorie target, treats blank as automatic, refuses nonsense', () => {
+      calProfile(); S.calTarget=1900; saveS(); const base=localStorage.getItem('pf_v4');
+      const load=v=>{ const d=JSON.parse(base); d.calTarget=v; return validateBackupState(d); };
+      check(_commitRestore(load('1850'))&&S.calTarget===1850,'text number: '+S.calTarget);
+      ['',0,null].forEach(v=>check(_commitRestore(load(v))&&S.calTarget===undefined&&getCalTarget()===getAutoCalTarget(),'blank '+v));
+      const live=localStorage.getItem('pf_v4');
+      ['lots',-5,300,99999,[1900],true,{}].forEach(v=>{ let ok=true; try{load(v);}catch(e){ok=false;} check(!ok,'accepted '+JSON.stringify(v)); });
+      check(localStorage.getItem('pf_v4')===live,'refused backup changed data');
+    });
     reset(); saveS();
     return results;
   });
@@ -3080,6 +3148,7 @@ let server, browser;
   await page.reload();await page.waitForTimeout(2300);
   results.push({name:'reload retains selected goal',pass:await page.evaluate(()=>S.weekFocus==='tone')});
   // Export through the app's own Export button path and keep the downloaded file.
+  await page.evaluate(()=>{S.calTarget=1900;saveS();});
   const downloadPromise=page.waitForEvent('download');await page.evaluate(()=>exportData());
   const exported=fs.readFileSync(await (await downloadPromise).path(),'utf8');
   results.push({name:'export holds gym, home and run history',pass:['gym','home','run'].every(t=>JSON.parse(exported).history.some(h=>h.type===t))});
@@ -3090,13 +3159,14 @@ let server, browser;
   await (await chooserPromise).setFiles({name:'bad-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(badFile))});
   await page.waitForTimeout(300);
   results.push({name:'malformed Home backup refused without touching saved data',pass:await page.evaluate(b=>!document.querySelector('#confirmModal.show')&&localStorage.getItem(SK)===b,before)});
-  await page.evaluate(()=>{S.history=[];S.nutLog={};saveS();});
+  await page.evaluate(()=>{S.history=[];S.nutLog={};delete S.calTarget;saveS();});
   chooserPromise=page.waitForEvent('filechooser');await page.evaluate(()=>importData());
   const chooser=await chooserPromise;await chooser.setFiles({name:'test-backup.json',mimeType:'application/json',buffer:Buffer.from(exported)});
   const confirmShown=await page.waitForSelector('#confirmModal.show',{timeout:5000}).then(()=>true,()=>false);
   if(confirmShown){await page.locator('#confirmModal button').filter({hasText:/confirm|yes|restore/i}).last().click();await page.waitForTimeout(200);}
   else results.push({name:'exported backup accepted by import',pass:false,error:await page.evaluate(()=>(el('toast')||{}).textContent||'restore prompt never shown')});
   results.push({name:'backup with Gym + Home + Run restored through real file picker',pass:await page.evaluate(()=>S.weekFocus==='tone'&&S.history.length===3&&['gym','home','run'].every(t=>S.history.some(h=>h.type===t))&&S.history.find(h=>h.type==='gym').notes==='backup regression'&&S.history.find(h=>h.type==='gym').exercises[0].sets[0].weight==='100'&&S.history.find(h=>h.type==='home').notes==='home backup'&&Object.values(S.nutLog).some(d=>d&&d.lunch&&d.lunch[0]&&d.lunch[0].n==='Backup meal'))});
+  results.push({name:'own calorie target survives export and import',pass:await page.evaluate(()=>S.calTarget===1900&&getCalTarget()===1900&&el('nr-cal-goal').textContent==='/ 1900')});
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await page.context().setOffline(true);await page.reload();
   await page.waitForFunction(()=>typeof S!=='undefined'&&S.weekFocus==='tone');

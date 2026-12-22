@@ -886,6 +886,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
     </div>
     <div style="display:flex;align-items:center;gap:6px">
       <span id="nutAdaptiveBadge" title="Calorie & macro targets calibrated from your logged weight + intake" style="display:none;font-family:DM Mono,monospace;font-size:9px;color:#c4b5fd">🧬 Adaptive</span>
+      <span id="nutCustomCalBadge" style="display:none;font-family:DM Mono,monospace;font-size:9px;color:var(--ye)">✏️ My target</span>
       <span id="nutPresetBadge" style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu)"></span>
     </div>
   </div>
@@ -933,6 +934,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
     <div class="slbl" style="margin:0">⚡ Your Calorie Budget</div>
     <button onclick="openCalBudgetModal()" style="font-size:9px;padding:3px 8px;border-radius:6px;background:rgba(245,196,0,.1);border:1px solid rgba(245,196,0,.25);color:var(--ye);cursor:pointer">ℹ How it's calculated</button>
   </div>
+  <div class="cal-target-row"></div>
   <div id="tdeeBreakdownContent"></div>
   <div id="tdeeDetailPanel" style="display:none"></div>
 </div>
@@ -1626,7 +1628,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 </div>
 
 <div class="slbl" style="margin-top:10px">🔥 Activity Level</div>
-<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">Used to calculate your daily calorie target (TDEE). Affects the Nutrition page calorie goal.</div>
+<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">Used to calculate your maintenance calories (TDEE) and, unless you set your own, your daily calorie target.</div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px" id="activityLevelGroup">
   <button onclick="setActivityLevel('sedentary',this)" id="alBtn-sedentary" style="padding:12px 8px;border-radius:10px;border:2px solid var(--b2);background:var(--s2);text-align:center;cursor:pointer;transition:all .2s">
     <div style="font-size:22px;margin-bottom:4px">🛋️</div>
@@ -1653,6 +1655,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <div id="tdeePreview" style="flex:1;font-size:11px;color:var(--ye);font-family:DM Mono,monospace;padding:6px 10px;background:rgba(245,196,0,.06);border-radius:7px;margin-bottom:2px;display:none"></div>
   <button id="tdeeInfoBtn" onclick="openModal('tdeeInfoModal')" style="display:none;width:30px;height:30px;border-radius:8px;border:1px solid rgba(245,196,0,.3);background:rgba(245,196,0,.08);color:var(--ye);font-size:14px;cursor:pointer;flex-shrink:0;margin-bottom:2px">?</button>
 </div>
+<div class="cal-target-row"></div>
 
 <div class="slbl" style="margin-top:10px">⚡ Default Intensity</div>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">Applied to new gym sessions. You can still change it per session.</div>
@@ -1926,7 +1929,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   </div>
   <div style="background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);border-radius:10px;padding:14px">
     <div style="font-size:10px;color:var(--gr);letter-spacing:1.5px;font-family:DM Mono,monospace;margin-bottom:8px">⚖️ HOW TO USE TDEE</div>
-    <div style="font-size:12px;color:#ccc;line-height:1.6">• <strong>Eat at TDEE</strong> → maintain current weight<br>• <strong>Eat 300–500 cal below TDEE</strong> → lose ~0.5–1 lb/week<br>• <strong>Eat 200–400 cal above TDEE</strong> → lean muscle gain<br>• Your Nutrition page calorie budget is set to your TDEE automatically</div>
+    <div style="font-size:12px;color:#ccc;line-height:1.6">• <strong>Eat at TDEE</strong> → maintain current weight<br>• <strong>Eat 300–500 cal below TDEE</strong> → lose ~0.5–1 lb/week<br>• <strong>Eat 200–400 cal above TDEE</strong> → lean muscle gain<br>• Your calorie target is set from your TDEE automatically (up to 500 below it while you are above your goal weight), unless you set your own</div>
   </div>
   <div style="background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);border-radius:10px;padding:14px">
     <div style="font-size:10px;color:#818cf8;letter-spacing:1.5px;font-family:DM Mono,monospace;margin-bottom:8px">🥩 PROTEIN TARGET</div>
@@ -2169,6 +2172,14 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 <div class="mo" id="tipsModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('tipsModal')">✕</button><div class="mt">✨ AI COACHING TIPS</div><div id="tipsContent" style="font-size:12px;color:#ccc;line-height:1.7"></div></div></div>
 <div class="mo" id="histModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('histModal')">✕</button><div class="mt" id="histMT">SESSION</div><div id="histMC"></div><button class="btn btn-d bsm mt16" onclick="deleteHist()">🗑️ Delete</button></div></div>
 <div class="mo" id="metaInfoModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('metaInfoModal')">✕</button><div class="mt" id="metaModalTitle" style="font-size:1rem;line-height:1.3"></div><div id="metaModalBody" style="font-size:12px;color:#ccc;line-height:1.7;margin-top:12px"></div></div></div>
+<div class="mo" id="calTargetModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('calTargetModal')">✕</button><div class="mt">✏️ DAILY CALORIE TARGET</div>
+<div id="calTargetAuto" style="font-size:11px;color:var(--mu);line-height:1.6;margin-bottom:10px"></div>
+<label for="calTargetInp">Your target (cal/day)</label><input type="number" inputmode="numeric" id="calTargetInp" min="800" max="6000" step="10" oninput="updateCalTargetWarning()">
+<div id="calTargetWarn" role="alert" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.35);color:var(--or);font-size:12px;line-height:1.5"></div>
+<div style="font-size:11px;color:var(--mu);line-height:1.6;margin-top:10px">Your target stays fixed until you change it, even as your weight changes. Your macro goals follow it, and calories from logged workouts are still added on top for the day.</div>
+<button class="btn btn-p bfw mt12" id="calTargetSaveBtn" onclick="saveCalTarget()">Save target</button>
+<button class="btn bfw mt12" id="calTargetAutoBtn" onclick="clearCalTarget()" style="background:var(--s3);border-color:var(--b2);color:#ccc">Use the automatic target</button>
+</div></div>
 <div class="mo" id="calBudgetModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('calBudgetModal')">✕</button><div class="mt">⚡ HOW YOUR CALORIE BUDGET WORKS</div><div id="calBudgetModalBody" style="font-size:12px;color:#ccc;line-height:1.7;margin-top:12px"></div></div></div>
 <div class="mo" id="customProteinModal"><div class="md">
 <div class="mh"></div><button class="mc" onclick="closeModal('customProteinModal')">✕</button>
@@ -6219,14 +6230,13 @@ function buildHomePage(){
     // ── Today's fuel ──
     var log=S.nutLog&&S.nutLog[todayK], calsT=0, proT=0;
     ['breakfast','lunch','dinner','snacks'].forEach(function(m){((log&&log[m])||[]).forEach(function(f){calsT+=f.cal||0;proT+=f.pro||0;});});
-    var calGoal=getEffectiveTDEE(), gw=WEIGHT_GOAL(), cw=(S.weights&&S.weights.length)?S.weights[S.weights.length-1].w:230;
-    if(cw>gw) calGoal=Math.max(calGoal-500,Math.round(calGoal*0.8)); calGoal=Math.max(1400,calGoal);
+    var calGoal=getCalTarget();
     var proGoal=getMacroGoals(calGoal).pro;
     var waterMl=((log&&log.waterLog)||[]).reduce(function(a,e){return a+(e.ml||0)*(e.hydrationRatio!=null?e.hydrationRatio:1);},0);
     var waterGoalOz=getWaterGoalOz();
     function _bar(lbl,val,goal,col,unit){ var pct=goal?Math.min(100,Math.round(val/goal*100)):0; return '<div style="margin-bottom:7px"><div class="fbet" style="font-size:10px;color:var(--mu);margin-bottom:3px"><span>'+lbl+'</span><span>'+Math.round(val)+' / '+goal+unit+'</span></div><div style="height:5px;background:var(--b2);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+col+';transition:width .4s"></div></div></div>'; }
     var _a=getAdaptiveTDEE();
-    var adaptNote=(_a&&_a.ready&&S.prefs&&S.prefs.adaptiveTDEE)?'<div style="font-size:10px;color:#c4b5fd;font-family:DM Mono,monospace;margin-top:2px">🧬 Adaptive target in use</div>':'';
+    var adaptNote=getCustomCalTarget()?'<div style="font-size:10px;color:var(--ye);font-family:DM Mono,monospace;margin-top:2px">✏️ Your own calorie target</div>':(_a&&_a.ready&&S.prefs&&S.prefs.adaptiveTDEE)?'<div style="font-size:10px;color:#c4b5fd;font-family:DM Mono,monospace;margin-top:2px">🧬 Adaptive target in use</div>':'';
     cards.push(_homeCard('nutrition',
       '<div class="slbl" style="margin-bottom:8px">🥗 Today\'s Fuel</div>'+
       _bar('Calories',calsT,calGoal,'var(--ye)',' cal')+
@@ -10986,6 +10996,72 @@ function getEffectiveTDEE(){
   return getTDEE();
 }
 
+// ── Daily calorie target — the ONE place every screen reads it from ──
+// S.calTarget is the athlete's own number (absent = automatic). Automatic is maintenance, less
+// up to 500 cal while above goal weight, never below 1400. Workout calories are added on top of
+// either one by the Food page.
+var CAL_TARGET_MIN=800, CAL_TARGET_MAX=6000;
+function getCustomCalTarget(){
+  var v=S.calTarget;
+  return (typeof v==='number'&&v>=CAL_TARGET_MIN&&v<=CAL_TARGET_MAX)?Math.round(v):null;
+}
+function getAutoCalTarget(){
+  var goal=getEffectiveTDEE();
+  var wt=(S.weights&&S.weights.length)?S.weights[S.weights.length-1].w:230;
+  if(wt>WEIGHT_GOAL()) goal=Math.max(goal-500,Math.round(goal*0.8));
+  return Math.max(1400,goal);
+}
+function getCalTarget(){ return getCustomCalTarget()||getAutoCalTarget(); }
+// Why a target is unsafely low, or '' when it isn't. 1,500 (men) / 1,200 (women) is the usual
+// lower end for unsupervised dieting; 1,000 below maintenance is about 2 lb a week.
+function calTargetWarning(cal){
+  var female=(S.profile&&S.profile.gender)==='female', floor=female?1200:1500, gap=getEffectiveTDEE()-cal;
+  var why=[];
+  if(cal<floor) why.push('It is under '+floor+' cal, the usual minimum for '+(female?'women':'men')+' without medical supervision.');
+  if(gap>1000) why.push('It is '+gap+' cal below your estimated maintenance. More than 1000 below risks losing muscle and strength.');
+  return why.length?why.join(' ')+' Check with your doctor before eating this little.':'';
+}
+function openCalTargetModal(){
+  var inp=el('calTargetInp'); if(!inp) return;
+  var own=getCustomCalTarget();
+  inp.value=own||'';
+  inp.placeholder='e.g. '+getAutoCalTarget();
+  el('calTargetAuto').textContent='Automatic target: '+getAutoCalTarget()+' cal/day · Estimated maintenance: '+getEffectiveTDEE()+' cal/day';
+  el('calTargetAutoBtn').style.display=own?'':'none';
+  updateCalTargetWarning();
+  openModal('calTargetModal');
+}
+function _readCalTargetInput(){
+  var n=Number(el('calTargetInp').value);
+  return (n>=CAL_TARGET_MIN&&n<=CAL_TARGET_MAX)?Math.round(n):null;
+}
+function updateCalTargetWarning(){
+  var cal=_readCalTargetInput(), msg=cal?calTargetWarning(cal):'', box=el('calTargetWarn');
+  box.textContent=msg?'⚠️ '+msg:''; box.style.display=msg?'block':'none';
+  el('calTargetSaveBtn').textContent=msg?'Save this low target anyway':'Save target';
+}
+function saveCalTarget(){
+  var cal=_readCalTargetInput();
+  if(!cal){ showToast('Enter a target from '+CAL_TARGET_MIN+' to '+CAL_TARGET_MAX+' cal'); return; }
+  S.calTarget=cal; _calTargetChanged('Calorie target set to '+cal);
+}
+function clearCalTarget(){ delete S.calTarget; _calTargetChanged('Back to the automatic target: '+getCalTarget()+' cal'); }
+function _calTargetChanged(msg){
+  saveS(); closeModal('calTargetModal');
+  [buildHomePage,buildNutritionPage,buildBodyPage,updateProgress,renderCalTargetRows].forEach(function(fn){ try{fn();}catch(e){console.warn('calorie target repaint:',e);} });
+  showToast(msg);
+}
+// The "target + change" row, on the Food page's budget card and in Settings.
+function renderCalTargetRows(){
+  var own=getCustomCalTarget(), low=own?calTargetWarning(own):'';
+  document.querySelectorAll('.cal-target-row').forEach(function(row){
+    row.innerHTML='<div class="fbet" style="gap:8px;background:var(--s3);border-radius:8px;padding:8px 10px;margin:8px 0">'+
+      '<div style="font-size:11px;color:var(--mu);line-height:1.5">Daily target: <strong style="color:#fff">'+getCalTarget()+' cal</strong> · '+(own?'✏️ set by you':'automatic')+'</div>'+
+      '<button onclick="openCalTargetModal()" style="flex-shrink:0;font-size:11px;padding:8px 12px;border-radius:8px;background:rgba(245,196,0,.1);border:1px solid rgba(245,196,0,.25);color:var(--ye);cursor:pointer">'+(own?'Change':'Set my own')+'</button></div>'+
+      (low?'<div style="font-size:11px;color:var(--or);line-height:1.5;margin-bottom:8px">⚠️ '+escapeHtml(low)+'</div>':'');
+  });
+}
+
 // Protein goal: 0.85g per lb bodyweight (middle of 0.7-1.0 range)
 
 // ── Activity Level button helpers ────────────────────────────────────
@@ -11546,8 +11622,8 @@ function openMetaModal(key){
   var fatLbs=bfPct?Math.round(wt*bfPct/100):null;
   var bmi=(wtKg/((htCm/100)*(htCm/100))).toFixed(1);
   var bmiCat=bmi<18.5?'Underweight':bmi<25?'Normal':bmi<30?'Overweight':'Obese';
-  var cals=S.calTarget||tdee;
-  var deficit=tdee-cals;
+  var maint=getEffectiveTDEE(), cals=getCalTarget();
+  var deficit=maint-cals;
   var proGoal=Math.round(wt*0.85);
   var waterOz=getWaterGoalOz();
   var fiberGoal=gender==='female'?25:38;
@@ -11567,7 +11643,7 @@ function openMetaModal(key){
     water:{title:'Daily Water Goal',val:waterOz+'oz / '+(waterOz*0.0296).toFixed(1)+'L',color:'var(--cy)',body:'<p>Water is involved in literally every metabolic process in your body — digesting food, transporting nutrients, regulating temperature, and flushing waste products.</p><p>Your goal of <strong>'+waterOz+'oz</strong> is the standard fitness formula: drink half your bodyweight in ounces. For athletes, some coaches recommend up to 1oz per pound.</p><p><strong>Dehydration effects you\'ll actually feel:</strong> Just 2% dehydration reduces strength output by 10-20% and mental clarity noticeably drops. Endurance performance tanks before you even feel thirsty.</p><p><strong>Pro tip:</strong> Add ~16oz for every 45 min of intense exercise. Hot weather or running adds even more. Coffee and tea count toward hydration — alcohol does not.</p>'},
     lbm:{title:'Lean Body Mass (LBM)',val:lbm?lbmD+' '+_wuMeta+' ('+fatLbsD+' '+_wuMeta+' fat)':'Log BF% to calculate',color:'var(--gr)',body:'<p>Lean Body Mass is everything in your body that isn\'t fat — muscle, bone, water, organs, connective tissue. It\'s often considered the more meaningful number than total weight.</p>'+(lbm?'<p>You currently have an estimated <strong>'+lbmD+' '+_wuMeta+' of lean mass</strong> and <strong>'+fatLbsD+' '+_wuMeta+' of fat</strong> ('+bfPct+'% body fat).</p>':'<p>To calculate your LBM, log your body fat percentage in the Body Measurements section above. Without it, we can\'t accurately separate fat from lean mass.</p>')+'<p><strong>Why it matters more than scale weight:</strong> If you\'re gaining muscle and losing fat simultaneously (body recomposition), the scale might not move — but your LBM is going up. Tracking LBM over time shows real progress that scale weight misses.</p><p>Aim to preserve or increase LBM while in a caloric deficit by hitting your protein goals and continuing to strength train.</p>'},
     bmi:{title:'Body Mass Index (BMI)',val:'BMI '+bmi+' — '+bmiCat,color:bmi<25?'var(--gr)':bmi<30?'var(--ye)':'#ef4444',body:'<p>BMI is a simple ratio of weight to height-squared, often used in medical settings to categorize body composition at a population level.</p><p>Your BMI of <strong>'+bmi+'</strong> falls in the <strong>'+bmiCat+'</strong> category.</p><table style="font-size:11px;width:100%;border-collapse:collapse;margin:8px 0"><tr style="color:var(--mu)"><td>Under 18.5</td><td>Underweight</td></tr><tr style="color:var(--gr)"><td>18.5–24.9</td><td>Normal weight</td></tr><tr style="color:var(--ye)"><td>25–29.9</td><td>Overweight</td></tr><tr style="color:#ef4444"><td>30+</td><td>Obese</td></tr></table><p><strong>Important limitation:</strong> BMI doesn\'t distinguish between fat and muscle. A muscular athlete can have a high BMI and be perfectly healthy. Use it as a rough reference, not a definitive measure. Waist circumference and body fat % are more useful for athletes.</p>'},
-    deficit:{title:'Caloric Deficit / Surplus',val:(deficit>0?'–'+deficit+' deficit':deficit<0?'+'+(Math.abs(deficit))+' surplus':'Maintenance')+' ('+cals+' cal target)',color:deficit>0?'var(--gr)':deficit<0?'var(--or)':'var(--mu)',body:'<p>Your caloric balance is the difference between what you eat ('+cals+' cal target) and what you burn ('+tdee+' TDEE).</p>'+(deficit>0?'<p>You\'re in a <strong>'+deficit+' calorie deficit</strong>. This means your body must burn stored fat to make up the difference. At this rate, you\'d lose approximately <strong>'+_metWeeklyD+' '+_wuMeta+'/week</strong> (3,500 cal = 1 lb of fat).</p><p><strong>Sweet spot:</strong> 300–500 cal/day deficit for fat loss while preserving muscle. Below 800 deficit risks muscle catabolism. Always pair a deficit with adequate protein.</p>':deficit<0?'<p>You\'re in a <strong>'+Math.abs(deficit)+' calorie surplus</strong>. Your body has extra fuel for muscle building and recovery. Expect ~'+_metWeeklyAbsD+' '+_wuMeta+'/week gained (some muscle, some fat).</p><p>A modest 200-300 surplus is ideal for "lean bulking" — maximizing muscle gain without excessive fat gain.</p>':'<p>You\'re eating at maintenance — your weight should stay relatively stable. This is ideal if you\'re focused on performance rather than body composition changes.</p>')},
+    deficit:{title:'Caloric Deficit / Surplus',val:(deficit>0?'–'+deficit+' deficit':deficit<0?'+'+(Math.abs(deficit))+' surplus':'Maintenance')+' ('+cals+' cal target)',color:deficit>0?'var(--gr)':deficit<0?'var(--or)':'var(--mu)',body:'<p>Your caloric balance is the difference between what you eat ('+cals+' cal target) and what you burn ('+maint+' maintenance).</p>'+(deficit>0?'<p>You\'re in a <strong>'+deficit+' calorie deficit</strong>. This means your body must burn stored fat to make up the difference. At this rate, you\'d lose approximately <strong>'+_metWeeklyD+' '+_wuMeta+'/week</strong> (3,500 cal = 1 lb of fat).</p><p><strong>Sweet spot:</strong> 300–500 cal/day deficit for fat loss while preserving muscle. Below 800 deficit risks muscle catabolism. Always pair a deficit with adequate protein.</p>':deficit<0?'<p>You\'re in a <strong>'+Math.abs(deficit)+' calorie surplus</strong>. Your body has extra fuel for muscle building and recovery. Expect ~'+_metWeeklyAbsD+' '+_wuMeta+'/week gained (some muscle, some fat).</p><p>A modest 200-300 surplus is ideal for "lean bulking" — maximizing muscle gain without excessive fat gain.</p>':'<p>You\'re eating at maintenance — your weight should stay relatively stable. This is ideal if you\'re focused on performance rather than body composition changes.</p>')},
     fiber:{title:'Daily Fiber Goal',val:fiberGoal+'g/day',color:'#a78bfa',body:'<p>Dietary fiber is a type of carbohydrate your body can\'t fully digest. It passes through your digestive system, feeding beneficial gut bacteria and regulating digestion.</p><p>The recommended intake is <strong>'+fiberGoal+'g/day</strong> for your gender. Most Americans get only 10-15g — far below optimal.</p><p><strong>Two types of fiber:</strong></p><ul style="font-size:12px;padding-left:18px"><li><strong>Soluble fiber</strong> (oats, beans, apples): Dissolves in water, slows digestion, helps control blood sugar and cholesterol</li><li><strong>Insoluble fiber</strong> (whole grains, vegetables): Adds bulk, speeds transit time, prevents constipation</li></ul><p><strong>Performance benefits:</strong> Proper fiber intake stabilizes blood sugar (preventing energy crashes mid-workout), reduces inflammation, and improves recovery through a healthier gut microbiome.</p>'},
     macros:{title:'Macro Split',val:proGoal+'g protein · '+carbGoal+'g carbs · '+fatGoal+'g fat',color:'#f472b6',body:'<p>Macronutrients (macros) are the three main categories of calories: protein, carbohydrates, and fat. Your body uses each differently.</p><p>Based on your TDEE of '+tdee+' calories, here\'s a balanced performance split:</p><table style="font-size:11px;width:100%;border-collapse:collapse;margin:8px 0"><tr><td><strong>Protein</strong></td><td>'+proGoal+'g</td><td>'+(proGoal*4)+' cal</td><td>'+Math.round(proGoal*4/tdee*100)+'%</td></tr><tr><td><strong>Carbs</strong></td><td>'+carbGoal+'g</td><td>'+(carbGoal*4)+' cal</td><td>'+Math.round(carbGoal*4/tdee*100)+'%</td></tr><tr><td><strong>Fat</strong></td><td>'+fatGoal+'g</td><td>'+(fatGoal*9)+' cal</td><td>'+Math.round(fatGoal*9/tdee*100)+'%</td></tr></table><p><strong>Carbs</strong> are your primary fuel for high-intensity work. Don\'t cut them aggressively if you\'re training hard.<br><strong>Fat</strong> is essential for hormone production (including testosterone), joint health, and vitamin absorption — never go below 20% of total calories from fat.<br><strong>Protein</strong> rebuilds muscle. Non-negotiable for athletes.</p>'},
     metage:{title:'Metabolic Age',val:'~'+metAge+' years',color:metAge<age?'var(--gr)':metAge>age+5?'#ef4444':'var(--ye)',body:'<p>Metabolic age is an estimate of how efficiently your body burns calories compared to average people of a given age. A metabolic age lower than your real age suggests better-than-average metabolic health.</p><p>Your estimate of <strong>~'+metAge+' years</strong> is based on your BMI relative to a healthy baseline (BMI 22).</p><p><strong>Note:</strong> This is an approximation. Clinical metabolic age testing uses VO2 max, RMR measurement, and bioelectrical impedance. The most accurate at-home proxy is tracking resting heart rate + body fat percentage over time.</p><p><strong>How to improve metabolic age:</strong></p><ul style="font-size:12px;padding-left:18px"><li>Build more muscle (muscle tissue burns 3× more calories than fat at rest)</li><li>Increase daily step count (NEAT has a huge impact on TDEE)</li><li>Improve sleep quality (poor sleep directly reduces metabolic rate)</li><li>Stay consistent with cardio — it keeps mitochondria dense and efficient</li></ul>'}
@@ -11598,8 +11674,8 @@ function renderMetabolicStats(){
   var bmi=(wtKg/((htCm/100)*(htCm/100))).toFixed(1);
   var bmiCat=parseFloat(bmi)<18.5?'Underweight':parseFloat(bmi)<25?'Normal':parseFloat(bmi)<30?'Overweight':'Obese';
   var bmiColor=parseFloat(bmi)<25?'var(--gr)':parseFloat(bmi)<30?'var(--ye)':'#ef4444';
-  var cals=S.calTarget||tdee;
-  var deficit=tdee-cals;
+  var maint=getEffectiveTDEE(), cals=getCalTarget();
+  var deficit=maint-cals;
   var defLabel=deficit>0?'–'+deficit+' deficit':deficit<0?'+'+(Math.abs(deficit))+' surplus':'Maintenance';
   var defColor=deficit>0?'var(--gr)':deficit<0?'var(--or)':'var(--mu)';
   var fiberGoal=gender==='female'?25:38;
@@ -13655,11 +13731,7 @@ function buildNutritionProgressTab(){
   // ── Calorie vs. Target (deficit/surplus) chart ──
   var cdEl = el('calDeficitChart');
   if(cdEl){
-    var curWt2=(S.weights&&S.weights.length)?S.weights[S.weights.length-1].w:230;
-    var goalWt2=WEIGHT_GOAL();
-    var tdee2=getEffectiveTDEE();
-    var calTarget2=S.calTarget||(curWt2>goalWt2?Math.max(tdee2-500,Math.round(tdee2*0.8)):tdee2);
-    calTarget2=Math.max(1400,calTarget2);
+    var calTarget2=getCalTarget();
     var defData=days30.map(function(k){
       var log=S.nutLog&&S.nutLog[k]; if(!log) return null;
       var meals=['breakfast','lunch','dinner','snacks'];
@@ -14155,6 +14227,7 @@ var pgn=el('profGender');if(pgn)pgn.value=p.gender||'male';
 var _al=p.activityLevel||'moderate';
 _applyActivityLevelUI(_al);
 updateTDEEPreview();
+renderCalTargetRows();
 // Weight unit
 _applyWeightUnitUI(p.weightUnit||'lbs');
 try{renderReminderSettings();}catch(e){console.warn('renderReminderSettings:',e);}
@@ -14686,6 +14759,12 @@ function validateBackupState(data){
       ['weight','reps'].forEach(function(key){if(s[key]!=null&&s[key]!==''&&(!isFinite(Number(s[key]))||Number(s[key])<0))fail('negative or invalid '+key);});
     });
   }
+  function _calTarget(){
+    num(data,'calTarget','calorie target');
+    var v=data.calTarget;
+    if(!v) delete data.calTarget; // empty or 0 = automatic
+    else if(v<CAL_TARGET_MIN||v>CAL_TARGET_MAX) fail('calorie target');
+  }
   function splits(v,what){ if(v!=null&&(!Array.isArray(v)||v.some(function(x){return !object(x);})))fail(what); }
   // A number saved as text ("3") is turned back into a number: pages call .toFixed on these and
   // add them up, so a string either throws or concatenates. Anything that is not a number fails.
@@ -14696,6 +14775,7 @@ function validateBackupState(data){
     if(!isFinite(n)||n<0||(positive&&n===0)) fail(what||key);
     o[key]=n;
   }
+  _calTarget();
   // Every top-level list: no empty rows, and records are not mixed with bare values.
   Object.keys(data).forEach(function(key){
     var a=data[key]; if(!Array.isArray(a)) return;
@@ -19809,7 +19889,7 @@ function renderAlcoholCard(){
   var today=new Date(); today.setHours(0,0,0,0);
   var weekKeys=[]; for(var i=0;i<7;i++){ var d=new Date(today); d.setDate(today.getDate()-i); weekKeys.push(dKey(d)); }
   var wk=_scanAlcohol(weekKeys), td=_scanAlcohol([dKey(today)]);
-  var calGoal=getEffectiveTDEE();
+  var calGoal=getCalTarget();
   var pctWeek=(calGoal>0)?Math.round(wk.cals/(calGoal*7)*100):0;
   var col=wk.drinks===0?'var(--gr)':wk.drinks<=7?'var(--ye)':wk.drinks<=14?'var(--or)':'var(--re)';
   var note=wk.drinks===0?'Alcohol-free week — great for recovery, sleep & fat loss.':
@@ -20964,8 +21044,8 @@ function openCalBudgetModal(){
   var levelLabel={sedentary:'Sedentary (desk job, minimal movement)',light:'Lightly Active (1-3 light workouts/week)',moderate:'Moderately Active (3-5 workouts/week)',active:'Very Active (hard training 6-7 days/week)'}[level]||'Moderate';
   var multiplier=mult[level]||1.55;
   var tdee=Math.round(bmr*multiplier);
-  var calGoal=S.calTarget||tdee;
-  var deficit=tdee-calGoal;
+  var maint=getEffectiveTDEE(), calGoal=getCalTarget(), own=getCustomCalTarget();
+  var deficit=maint-calGoal;
   var _wuCB=getWeightUnit();
   var weeklyLbs=(deficit*7/3500);
   var weeklyDisp=(_wuCB==='kg'?weeklyLbs/2.205:weeklyLbs).toFixed(2);
@@ -21006,8 +21086,9 @@ function openCalBudgetModal(){
         '<div style="color:var(--mu)">At maintenance → weight stays stable, performance focus</div>'+
       '</div>'+
       '<div style="background:#111;border-radius:6px;padding:10px;font-family:\'DM Mono\',monospace;font-size:11px;color:'+(deficit>=0?'var(--gr)':'var(--or)')+'">'+
-        'Your target: <strong>'+calGoal+' cal/day</strong><br>'+
-        'Difference from TDEE: '+(deficit>=0?'−'+deficit+' deficit':'+'+(Math.abs(deficit))+' surplus')+'<br>'+
+        (maint!==tdee?'Adaptive maintenance: '+maint+' cal/day<br>':'')+
+        'Your target: <strong>'+calGoal+' cal/day</strong> '+(own?'(set by you)':'(automatic)')+'<br>'+
+        'Difference from maintenance: '+(deficit>=0?'−'+deficit+' deficit':'+'+(Math.abs(deficit))+' surplus')+'<br>'+
         'Projected rate: ~'+Math.abs(weeklyDisp)+' '+_wuCB+'/week '+(deficit>=0?'lost':'gained')+
       '</div>'+
     '</div>'+
@@ -21070,7 +21151,7 @@ function renderTDEECard(calGoal, adjustedCalGoal, activityBurn, totals){
         '<div>BMR = (10 × '+wtKg.toFixed(1)+'kg) + (6.25 × '+htCm.toFixed(0)+'cm) − (5 × '+age+'yrs) '+(gender==='female'?'− 161':'+ 5')+' = <span style="color:var(--ye)">'+bmr+' cal</span></div>'+
         '<div>TDEE = '+bmr+' × '+((mult[level]||1.55))+' ('+levelLabel+') = <span style="color:var(--ye)">'+tdee+' cal</span></div>'+
         (_adaptInfo&&_adaptInfo.ready?'<div>📊 Adaptive TDEE (last '+escapeHtml(_adaptInfo.intakeDays)+' days of your data): <span style="color:#c4b5fd">'+effTdee+' cal</span> — used as your baseline</div>':'')+
-        (WEIGHT_GOAL()<wt?'<div>Goal deficit applied (−'+Math.max(0,effTdee-calGoal)+' cal/day)</div>':'')+
+        (getCustomCalTarget()?'<div>Your own target: '+calGoal+' cal ('+(effTdee>=calGoal?'−':'+')+Math.abs(effTdee-calGoal)+' vs maintenance)</div>':WEIGHT_GOAL()<wt?'<div>Goal deficit applied (−'+Math.max(0,effTdee-calGoal)+' cal/day)</div>':'')+
         (activityBurn>0?'<div>Workout burn: +'+activityBurn+' cal → Adjusted goal: <span style="color:var(--gr)">'+adjustedCalGoal+' cal</span></div>':'')+
         '<div style="margin-top:6px;opacity:.7">At '+Math.abs(deficit)+' cal/day '+(deficit>0?'deficit':'surplus')+': ~'+Math.abs(parseFloat(weeklyRateDisp))+' '+_wuT+'/week</div>'+
       '</div>';
@@ -21163,7 +21244,7 @@ function renderAdaptiveTdeeCard(){
       '<div style="font-size:11px;color:#bbb;line-height:1.6">Calibrated from your last <b>'+escapeHtml(a.intakeDays)+' logged days</b> (avg '+escapeHtml(a.avgIntake)+' cal) vs your weight trend (<b style="color:#c4b5fd">'+trendSign+trendDisp+' '+getWeightUnit()+'/wk</b>, '+trendDir+').</div>'+
       '<div style="margin-top:8px;font-size:10px;font-family:DM Mono,monospace"><span style="color:'+confCol+'">● '+a.confidence.toUpperCase()+' CONFIDENCE</span>'+(a.clamped?'<span style="color:var(--mu)"> · capped to a sane range</span>':'')+'</div>'+
       '<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:'+(on?'rgba(167,139,250,.1)':'rgba(255,255,255,.03)')+';border:1px solid '+(on?'rgba(167,139,250,.3)':'var(--b1)')+';font-size:11px;color:'+(on?'#c4b5fd':'var(--mu)')+';line-height:1.5">'+
-        (on?'✓ Your calorie goal now follows this estimate — recalibrated every time you log.':'Toggle on to use this as your calorie goal instead of the textbook formula.')+'</div>';
+        (getCustomCalTarget()?'You set your own calorie target, so this only updates your maintenance estimate.':on?'✓ Your calorie goal now follows this estimate — recalibrated every time you log.':'Toggle on to use this as your calorie goal instead of the textbook formula.')+'</div>';
   } else {
     var ad=a||{intakeDays:0,weightPts:0,span:0};
     var calPct=Math.min(100,Math.round((ad.intakeDays/10)*100));
@@ -21258,10 +21339,7 @@ function calcNutScore(k){
       totals.cal+=f.cal||0; totals.pro+=f.pro||0; totals.fiber+=f.fiber||0;
     });
   });
-  var calGoal=getEffectiveTDEE(); var goalWt=WEIGHT_GOAL();
-  var curWt=S.weights.length?S.weights[S.weights.length-1].w:230;
-  if(curWt>goalWt) calGoal=Math.max(calGoal-500,Math.round(calGoal*0.8));
-  calGoal=Math.max(1400,calGoal);
+  var calGoal=getCalTarget();
   var proGoal=getMacroGoals(calGoal).pro;
   var fiberGoal=(S.profile&&S.profile.gender)==='female'?25:30;
   var waterTotalMl=((log.waterLog||[]).reduce(function(a,e){return a+(e.ml||0)*(e.hydrationRatio!=null?e.hydrationRatio:1.0);},0));
@@ -21676,12 +21754,8 @@ function buildNutritionPage(){
   var waterGoalOz=getWaterGoalOz();
   var waterGoalMl=Math.round(waterGoalOz*29.574);
 
-  // TDEE-based calorie goal (adaptive when enabled, else Mifflin-St Jeor)
-  var calGoal = getEffectiveTDEE();
-  // Apply goal-weight deficit if losing weight (max 500 cal deficit)
-  var goalWt=WEIGHT_GOAL(), curWt=S.weights.length?S.weights[S.weights.length-1].w:230;
-  if(curWt > goalWt) calGoal = Math.max(calGoal - 500, Math.round(calGoal * 0.8));
-  calGoal = Math.max(1400, calGoal); // floor: never below 1400
+  // The athlete's own target, or the automatic one
+  var calGoal = getCalTarget();
 
   // Macro goals from preset
   var macroGoals = getMacroGoals(calGoal);
@@ -21699,8 +21773,10 @@ function buildNutritionPage(){
   var adaptBadge=el('nutAdaptiveBadge');
   if(adaptBadge){
     var _aInfo=getAdaptiveTDEE();
-    adaptBadge.style.display=(S.prefs&&S.prefs.adaptiveTDEE&&_aInfo&&_aInfo.ready)?'inline':'none';
+    adaptBadge.style.display=(!getCustomCalTarget()&&S.prefs&&S.prefs.adaptiveTDEE&&_aInfo&&_aInfo.ready)?'inline':'none';
   }
+
+  var ownBadge=el('nutCustomCalBadge'); if(ownBadge) ownBadge.style.display=getCustomCalTarget()?'inline':'none';
 
   // Update summary rings
   var calEl=el('nr-cal'); if(calEl) calEl.textContent=Math.round(totals.cal);
@@ -21824,6 +21900,7 @@ function buildNutritionPage(){
 
   // Micronutrients, TDEE card, 7-day trend
   renderMicroNutrients(totals);
+  renderCalTargetRows();
   renderTDEECard(calGoal, adjustedCalGoal, activityBurn, totals);
   try{renderAdaptiveTdeeCard();}catch(e){console.warn('renderAdaptiveTdeeCard:',e);}
   renderCalTrend(calGoal);
@@ -22496,7 +22573,7 @@ function deleteMealPrep(idx){
 // ─────────────────────────────────────────────────────────────────────
 function buildNutHistBar(){
   var el2=el('nutHistBar'); if(!el2) return;
-  var calGoal=getEffectiveTDEE();
+  var calGoal=getCalTarget();
   var today=new Date(); today.setHours(0,0,0,0);
   var days=[]; for(var i=6;i>=0;i--){var d=new Date(today);d.setDate(today.getDate()-i);days.push({d:d,k:dKey(d)});}
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
