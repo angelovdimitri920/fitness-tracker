@@ -358,7 +358,7 @@ The full configuration page (`setupModal`):
 - **🎨 Appearance** — light/dark theme. **🔒 Privacy** — optional **app-lock PIN**.
 - **🤖 AI Exercise Guides** — paste your Anthropic key (stored on-device only) to enable AI guides.
 - **🗄️ Data** — JSON **export/import**, **CSV exports** (weights, nutrition, workouts, runs, health
-  markers), a **printable summary report**, **Reset All Data** (double-confirmed), and **NAS
+  markers), a **printable summary report**, a **weekly coach summary** to copy or share, **Reset All Data** (double-confirmed), and **NAS
   (Tailscale) backup** to a Synology with credentials kept out of the portable export.
 
 *vs other apps:* the depth here — adaptive TDEE, per-gym scheduling, a reminders master switch,

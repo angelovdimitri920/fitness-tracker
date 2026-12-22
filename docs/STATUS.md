@@ -11,6 +11,9 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
   - this file.
 - **Repo is clean:** the only branches are `main` and the PR #14 branch, and there are no extra worktrees. The leftovers from #12/#13 were deleted on 2026-12-07.
 
+## In review (2026-12-22)
+- **Weekly coach summary** (branch `claude/project-thread-kxfun2`): Settings and Goals open the last 4 weeks as short text to share or copy. It only reads data. Check-in rules are in the pull request. The app has no step counter, so steps are a blank to fill in.
+
 ## In progress (2026-12-07)
 - **Branch `fix/specialty-leak-and-addons`** (one PR):
   - Specialty extras stay on their card. Removing one no longer moves it to the card above.

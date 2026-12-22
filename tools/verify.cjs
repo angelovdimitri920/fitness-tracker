@@ -3050,6 +3050,109 @@ let server, browser;
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
     results.push({name:`phone page ${id}`,pass:!overflow,error:overflow?'horizontal overflow':undefined});
   }
+  // Weekly coach summary. Every number here is made up.
+  results.push(...await page.evaluate(async () => {
+    const results = [], keep = S, share = navigator.share, clip = navigator.clipboard;
+    const test = async (name, fn) => { try { await fn(); results.push({ name, pass: true }); } catch (e) { results.push({ name, pass: false, error: e.message }); } };
+    const check = (ok, msg) => { if (!ok) throw new Error(msg); };
+    const today = '2026-10-22'; // a Thursday: weeks start Sep 28, Oct 5, Oct 12, Oct 19
+    const fresh = () => {
+      S = initS(); migrateState(); S.weights = []; S.weekFocus = 'tone'; S.setup.gymDays = [1,2,4,5]; S.setup.runDays = [6];
+      S.profile.goalWeight = 170; S.dayConfig = {}; S.sessions = {};
+    };
+    const week = (text, label) => { const t = text.split('\n\n').find(b => b.startsWith('WEEK OF ' + label)); check(t, 'no week ' + label + ' in:\n' + text); return t; };
+    const has = (text, line) => check(text.split('\n').includes(line), `missing "${line}" in:\n${text}`);
+    const set = (weight, reps, extra) => ({ weight: String(weight), reps: String(reps), type: 'wk', done: true, ...extra });
+    const lift = (date, sets, extra) => ({ id: Date.parse(date), date, type: 'gym', gymId: S.activeGymId, cardioMins: 20, exercises: [{ name: 'Bench Press (Barbell)', sets }], ...extra });
+    const food = (cal, pro) => ({ lunch: [{ n: 'Test meal', cal, pro }] });
+
+    await test('coach summary: weekly averages count only logged days', () => {
+      fresh();
+      S.weights = [{date:'2026-10-05',w:201},{date:'2026-10-12',w:200},{date:'2026-10-14',w:199},{date:'2026-10-18',w:198}];
+      S.measurements = [{date:'2026-10-13',waist:38.5}];
+      S.nutLog = {'2026-10-12':food(2000,150),'2026-10-13':food(2200,170),'2026-10-14':food(300,20)};
+      S.recovery = {'2026-10-12':{sleepH:7,energy:4},'2026-10-13':{sleepH:8,soreness:2}};
+      const w = week(buildCoachSummary(today), 'OCT 12');
+      has(w, 'Weight: 199 lbs average, 3 weigh-ins (-2 from the week before)');
+      has(w, 'Waist: 38.5 in (Oct 13)');
+      has(w, 'Food: 2,100 cal and 160 g protein a day, 2 of 7 days logged (1 day under 500 cal left out)');
+      has(w, 'Sleep: 7.5 h a night, 2 of 7 nights logged');
+      has(w, 'Recovery check-ins, 1 to 5 (soreness 5 is worst): energy 4 (1 day), soreness 2 (1 day)');
+    });
+    await test('coach summary: missing data reads as missing, never zero', () => {
+      fresh(); const text = buildCoachSummary(today), w = week(text, 'OCT 5');
+      ['Weight: not logged','Waist: not measured','Food: not logged','Workouts: 0 done, 4 planned','Runs: 0 done, 1 planned','Cardio: none logged','Sleep: not logged','Recovery check-ins, 1 to 5 (soreness 5 is worst): not logged'].forEach(l => has(w, l));
+      has(text, 'No main lifts logged'); has(text, 'Daily calorie target: not set');
+      check(!/NaN|undefined|null|Infinity/.test(text), text);
+      ['Steps a day (not tracked in the app): ____','Energy, 1 to 5: ____','Hunger, 1 to 5: ____','Soreness, 1 to 5 (5 is worst): ____','Pain, where and how bad: ____'].forEach(l => has(text, l));
+    });
+    await test('coach summary: the week in progress is marked and today\'s food waits', () => {
+      fresh(); S.nutLog = {'2026-10-21':food(2000,150),'2026-10-22':food(900,40)};
+      const w = week(buildCoachSummary(today), 'OCT 19 (so far)');
+      has(w, 'Food: 2,000 cal and 150 g protein a day, 1 of 3 days logged');
+      has(w, 'Workouts: 0 done, 4 planned (3 up to today)');
+      has(week(buildCoachSummary('2026-10-19'), 'OCT 19 (so far)'), 'Food: no finished days yet');
+    });
+    await test('coach summary: workouts, day changes, runs and unsaved sessions', () => {
+      fresh(); S.dayConfig['2026-10-16'] = { type: 'rest' };
+      S.history = [lift('2026-10-12',[set(150,8)]), lift('2026-10-13',[set(100,8)],{type:'home',gymId:'home',cardioMins:10}),
+        {id:1,date:'2026-10-17',type:'run',distance:3.1,duration:30,status:'completed'},{id:2,date:'2026-10-18',type:'run',distance:9,duration:90,status:'skipped'}];
+      S.sessions['2026-10-15'] = { gym: { exercises: { 0: { sets: [set(150,8)] } } } };
+      const w = week(buildCoachSummary(today), 'OCT 12');
+      has(w, 'Workouts: 2 done, 3 planned, 1 at home, 1 started but not saved');
+      has(w, 'Runs: 1 done, 1 planned'); has(w, 'Cardio: 30 min in workouts, running 3.1 mi in 30 min');
+      S.prefs.runMode = false; S.history = [];
+      check(!/^Runs:/m.test(buildCoachSummary(today)), 'run line shown with running off');
+    });
+    await test('coach summary: main lifts use comparable work sets, gym and home apart', () => {
+      fresh();
+      S.history = [lift('2026-09-29',[set(150,8),set(300,5,{type:'wu'})]), lift('2026-10-13',[set(155,8),set(155,9),set(400,3,{spec:true}),set(400,3,{done:false})]),
+        lift('2026-10-14',[set(100,10)],{type:'home',gymId:'home'}), lift('2026-10-23',[set(500,5)])];
+      const text = buildCoachSummary(today);
+      has(text, 'Bench Press (Barbell): 150 x 8 | none | 155 x 9 | none');
+      has(text, 'Bench Press (Barbell) (home): none | none | 100 x 10 | none');
+    });
+    await test('coach summary: kg and cm follow the unit setting', () => {
+      fresh(); S.profile.weightUnit = 'kg'; S.weights = [{date:'2026-10-12',w:200}]; S.measurements = [{date:'2026-10-12',waist:40}];
+      const w = week(buildCoachSummary(today), 'OCT 12');
+      has(w, 'Weight: 90.7 kg average, 1 weigh-in'); has(w, 'Waist: 101.6 cm (Oct 12)');
+    });
+    await test('coach summary: labs, blood pressure, medication, notes and name stay out', () => {
+      fresh(); S.profile.name = 'ZZNAME'; S.health = [{date:'2026-10-12',sys:987,dia:876,a1c:76.5}];
+      S.suppLog = {'2026-10-12':{ZZMED:true}}; S.suppConfig = [{id:'ZZMED',name:'ZZMED'}]; S.workoutNotes = {'2026-10-12':'ZZNOTE'};
+      S.history = [lift('2026-10-12',[set(150,8)],{notes:'ZZNOTE'})]; S.checkins = [{week:'2026-10-12',mood:3,soreness:3,sleep:'ok',notes:'ZZNOTE'}];
+      const text = buildCoachSummary(today);
+      check(!/ZZ|987|876|76\.5|blood|medic/i.test(text), text);
+    });
+    await test('coach summary: building it changes no saved data', () => {
+      fresh(); S.history = [lift('2026-10-12',[set(150,8)])]; const before = JSON.stringify(S);
+      buildCoachSummary(today); check(JSON.stringify(S) === before, 'state changed');
+    });
+    const setNav = (key, value) => Object.defineProperty(navigator, key, { value, configurable: true });
+    const settle = () => new Promise(r => setTimeout(r, 20));
+    await test('coach summary: buttons open it, share edits, and a cancelled share stays quiet', async () => {
+      fresh(); let shared = null, copied = null;
+      const buttons = [...document.querySelectorAll('button[onclick="openCoachSummary()"]')];
+      check(buttons.length === 2, 'expected the Settings and Goals buttons');
+      setNav('clipboard', { writeText: t => { copied = t; return Promise.resolve(); } });
+      setNav('share', d => { shared = d; return Promise.resolve(); });
+      buttons[0].click(); check(el('coachModal').classList.contains('show'), 'not opened');
+      check(el('coachText').value.startsWith('WEEKLY COACH SUMMARY'), 'empty text');
+      el('coachText').value += '\nEDITED'; el('coachModal').querySelector('.btn-p').click(); await settle();
+      check(shared && shared.text.endsWith('EDITED') && copied === null, 'edit not shared');
+      setNav('share', () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' }))); shareCoachSummary(); await settle();
+      check(copied === null, 'cancelled share copied');
+      setNav('share', () => Promise.reject(new Error('blocked'))); shareCoachSummary(); await settle();
+      check(copied && copied.endsWith('EDITED'), 'failed share did not copy');
+      copied = null; setNav('share', undefined); shareCoachSummary(); await settle();
+      check(copied && copied.endsWith('EDITED'), 'no share sheet: did not copy');
+      closeModal('coachModal');
+    });
+    delete navigator.share; delete navigator.clipboard;
+    if (navigator.share !== share || navigator.clipboard !== clip) results.push({ name: 'coach summary: browser share and copy restored', pass: false });
+    S = keep;
+    return results;
+  }));
   const modalResults=await page.evaluate(()=>{
     const results=[];
     for(const m of document.querySelectorAll('.mo')){
