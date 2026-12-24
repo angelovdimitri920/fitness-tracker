@@ -3344,7 +3344,7 @@ let server, browser;
     const today = '2026-10-22'; // a Thursday: weeks start Sep 28, Oct 5, Oct 12, Oct 19
     const fresh = () => {
       S = initS(); migrateState(); S.weights = []; S.weekFocus = 'tone'; S.setup.gymDays = [1,2,4,5]; S.setup.runDays = [6];
-      S.profile.goalWeight = 170; S.dayConfig = {}; S.sessions = {};
+      S.profile.goalWeight = 170; S.dayConfig = {}; S.sessions = {}; S.schedLog = []; noteSchedule();
     };
     const week = (text, label) => { const t = text.split('\n\n').find(b => b.startsWith('WEEK OF ' + label)); check(t, 'no week ' + label + ' in:\n' + text); return t; };
     const has = (text, line) => check(text.split('\n').includes(line), `missing "${line}" in:\n${text}`);
@@ -3368,7 +3368,7 @@ let server, browser;
     await test('coach summary: missing data reads as missing, never zero', () => {
       fresh(); const text = buildCoachSummary(today), w = week(text, 'OCT 5');
       ['Weight: not logged','Waist: not measured','Food: not logged','Workouts: 0 done, 4 planned','Runs: 0 done, 1 planned','Cardio: none logged','Sleep: not logged','Recovery check-ins, 1 to 5 (soreness 5 is worst): not logged'].forEach(l => has(w, l));
-      has(text, 'No main lifts logged'); has(text, 'Daily calorie target: not set');
+      has(text, 'No main lifts logged'); check(text.includes('Daily targets: '+getAutoCalTarget().toLocaleString('en-US')+' cal (automatic), '), text);
       check(!/NaN|undefined|null|Infinity/.test(text), text);
       ['Steps a day (not tracked in the app): ____','Energy, 1 to 5: ____','Hunger, 1 to 5: ____','Soreness, 1 to 5 (5 is worst): ____','Pain, where and how bad: ____'].forEach(l => has(text, l));
     });
@@ -3397,6 +3397,16 @@ let server, browser;
       const text = buildCoachSummary(today);
       has(text, 'Bench Press (Barbell): 150 x 8 | none | 155 x 9 | none');
       has(text, 'Bench Press (Barbell) (home): none | none | 100 x 10 | none');
+    });
+    await test('coach summary: an imported plan sets the target and leaves past weeks as planned', () => {
+      fresh(); S.schedLog = []; S.setup.gymDays = [1,2,4,5]; S.setup.runDays = [6]; noteSchedule();
+      const now = dKey(new Date()), weekAgo = coachWeeks(now, 2)[0][0], label = _coachDate(weekAgo).toUpperCase();
+      openPlanImport(); previewPlanText(JSON.stringify({_type:'pf_plan',v:1,settings:{calories:2300,macroPreset:'balanced',gymDays:[1,3],runDays:[2,4,6]}}));
+      el('planImportApply').click();
+      check(S.schedLog.length === 2 && S.schedLog[1].from === now, 'schedule change not dated: ' + JSON.stringify(S.schedLog));
+      const text = buildCoachSummary(now), w = week(text, label);
+      has(w, 'Workouts: 0 done, 4 planned'); has(w, 'Runs: 0 done, 1 planned');
+      has(text, 'Daily targets: 2,300 cal (set by you), ' + getMacroGoals(2300).pro + ' g protein');
     });
     await test('coach summary: kg and cm follow the unit setting', () => {
       fresh(); S.profile.weightUnit = 'kg'; S.weights = [{date:'2026-10-12',w:200}]; S.measurements = [{date:'2026-10-12',waist:40}];

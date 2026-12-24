@@ -15108,14 +15108,11 @@ function _coachFoodLine(keys,today){
   return 'Food: '+_coachInt(_coachAvg(full.map(function(t){return t.cal;})))+' cal and '+
     _coachInt(_coachAvg(full.map(function(t){return t.pro;})))+' g protein a day, '+full.length+' of '+_coachCount(days.length,'day')+' logged'+partTxt;
 }
-// A day's plan is its own setting when it has one, else the current weekly schedule.
+// Judged by the plan at the time, as streaks are, so a new schedule never re-judges past weeks.
+// With running switched off, runs are left out of every week.
 function _coachPlanned(k,kind){
-  var t=getDayType(k);
-  if(t==='auto'){
-    var dow=new Date(k+'T12:00:00').getDay();
-    return kind==='gym'?S.setup.gymDays.indexOf(dow)>=0:S.setup.runDays.indexOf(dow)>=0&&!(S.prefs&&S.prefs.runMode===false);
-  }
-  return t===kind||t==='both';
+  if(kind==='run'&&S.prefs&&S.prefs.runMode===false) return false;
+  var t=plannedDayType(k); return t===kind||t==='both';
 }
 function _coachPlanText(label,done,keys,today,kind){
   var planned=keys.filter(function(k){return _coachPlanned(k,kind);}), due=planned.filter(function(k){return k<=today;});
@@ -15183,8 +15180,8 @@ function buildCoachSummary(today){
   var focus=(FOCUS_META[normalizeFocus(S.weekFocus||'general')]||{}).lb||'not set', goalW=Number(S.profile&&S.profile.goalWeight);
   out.push('WEEKLY COACH SUMMARY',_coachDate(weeks[0][0])+' to '+_coachDate(today)+', '+today.slice(0,4));
   out.push('Focus: '+focus+(goalW>0?', goal weight '+_coachWeight(goalW)+' '+u:''));
-  var cal=Number(S.calTarget);
-  out.push(cal>0?'Daily targets: '+_coachInt(cal)+' cal, '+_coachInt(getMacroGoals(cal).pro)+' g protein':'Daily calorie target: not set');
+  var cal=getCalTarget();
+  out.push('Daily targets: '+_coachInt(cal)+' cal ('+(getCustomCalTarget()?'set by you':'automatic')+'), '+_coachInt(getMacroGoals(cal).pro)+' g protein');
   weeks.forEach(function(keys,i){
     out.push('','WEEK OF '+_coachDate(keys[0]).toUpperCase()+(today<keys[6]?' (so far)':''));
     out=out.concat(_coachBodyLines(keys,all[i]),_coachFoodLine(keys,today),_coachTrainingLines(keys,today),_coachRecoveryLines(keys,today));

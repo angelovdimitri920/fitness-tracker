@@ -11,8 +11,11 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
   - this file.
 - **Repo is clean:** the only branches are `main` and the PR #14 branch, and there are no extra worktrees. The leftovers from #12/#13 were deleted on 2026-12-07.
 
-## In review (2026-12-22)
-- **Weekly coach summary** (branch `claude/project-thread-kxfun2`): Settings and Goals open the last 4 weeks as short text to share or copy. It only reads data. Check-in rules are in the pull request. The app has no step counter, so steps are a blank to fill in.
+## In review (2026-12-24)
+One pull request (branch `claude/project-thread-t380ln`) replaces #18 to #22:
+- **Streaks and week scores** count home workouts and planned rest days (December 22 addendum in `docs/TRAINING_AUDIT.md`).
+- **Weekly coach summary:** Settings and Goals open the last 4 weeks as short text to share or copy. It only reads data. Past weeks are judged by the schedule in force at the time (`plannedDayType`), and the target shown is `getCalTarget()`. The app has no step counter, so steps are a blank to fill in.
+- **Custom calorie target**, **coach plan import** and **vitamin and mineral totals:** see `CLAUDE.md` and `docs/CONTROLS.md`.
 
 ## In progress (2026-12-07)
 - **Branch `fix/specialty-leak-and-addons`** (one PR):
@@ -26,7 +29,7 @@ _Updated 2026-12-07. Read this first in a new chat; then `AGENTS.md` (review rul
 - **Review tier:** high-risk (core training logic).
 
 ## Custom calorie target (2026-12-22)
-- **Branch `claude/project-thread-s5mml3`:** the athlete can set their own daily calorie target (Food page or Settings), and every screen reads it through `getCalTarget()`.
+- The athlete can set their own daily calorie target (Food page or Settings), and every screen reads it through `getCalTarget()`.
 - **The automatic calculation is unchanged,** but the 7-day bar, alcohol card, Body page and budget explainer now show that target. They used to show maintenance.
 - **Not changed:** the Body page's Macro Split tile still splits maintenance calories, and its protein goal is 0.85 g/lb rather than the diet preset's.
 
