@@ -920,10 +920,18 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <!-- Micronutrients expandable -->
   <div id="nutMicroCard" style="margin-top:8px;display:none">
     <div onclick="toggleMicroNutrients()" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:6px 0;border-top:1px solid var(--b1)">
-      <span style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu);letter-spacing:.06em">MICRONUTRIENTS</span>
+      <span style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu);letter-spacing:.06em">FIBER, SODIUM &amp; SUGAR</span>
       <span id="microToggleArrow" style="font-size:10px;color:var(--mu)">▼</span>
     </div>
     <div id="nutMicroBars" style="display:none"></div>
+  </div>
+  <!-- Vitamins & minerals expandable — renderVitaminCard() -->
+  <div id="nutVitCard" style="margin-top:4px">
+    <button type="button" id="nutVitToggle" onclick="toggleVitamins()" aria-expanded="false" aria-controls="nutVitBody" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:10px 0;background:none;border:0;border-top:1px solid var(--b1);text-align:left">
+      <span style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu);letter-spacing:.06em">VITAMINS &amp; MINERALS</span>
+      <span style="font-family:DM Mono,monospace;font-size:10px;color:var(--mu)"><span id="nutVitSummary"></span> <span id="nutVitArrow">▼</span></span>
+    </button>
+    <div id="nutVitBody" style="display:none"></div>
   </div>
 </div>
 
@@ -8987,6 +8995,7 @@ function bcRenderProduct(p, code){
   _bcProduct={ n:(p.product_name||'Unknown product')+(p.brands?' ('+p.brands.split(',')[0]+')':''),
     cal:cal, pro:g('proteins'), carb:g('carbohydrates'), fat:g('fat'), fiber:g('fiber'), sugar:g('sugars'),
     sodium:Math.round(((n['sodium'+suffix]!=null?n['sodium'+suffix]:n['sodium_100g'])||0)*1000),
+    mi: offMicros(n,suffix),
     basis: perServ?('per serving'+(p.serving_size?' ('+p.serving_size+')':'')):'per 100 g' };
   el('bcResult').innerHTML='<div style="background:var(--s2);border:1px solid var(--b1);border-radius:10px;padding:12px">'+
     '<div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:2px">'+escapeHtml(_bcProduct.n)+'</div>'+
@@ -9006,7 +9015,7 @@ function bcLog(){
   var k=dKey(new Date());
   if(!S.nutLog) S.nutLog={};
   if(!S.nutLog[k]) S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
-  S.nutLog[k][meal].push({n:_bcProduct.n,cal:Math.round(_bcProduct.cal*mult),pro:Math.round(_bcProduct.pro*mult),carb:Math.round(_bcProduct.carb*mult),fat:Math.round(_bcProduct.fat*mult),fiber:Math.round(_bcProduct.fiber*mult),sodium:Math.round(_bcProduct.sodium*mult),sugar:Math.round(_bcProduct.sugar*mult),srv:mult+'×',timing:'other'});
+  S.nutLog[k][meal].push(withMicros({n:_bcProduct.n,cal:Math.round(_bcProduct.cal*mult),pro:Math.round(_bcProduct.pro*mult),carb:Math.round(_bcProduct.carb*mult),fat:Math.round(_bcProduct.fat*mult),fiber:Math.round(_bcProduct.fiber*mult),sodium:Math.round(_bcProduct.sodium*mult),sugar:Math.round(_bcProduct.sugar*mult),srv:mult+'×',timing:'other'},_bcProduct,mult));
   saveS(); bcClose(); buildNutritionPage();
   showToast('✓ '+_bcProduct.n+' logged');
 }
@@ -19440,6 +19449,151 @@ var FOOD_DB=[
   {n:'Strawberries',cal:46,pro:1,carb:11,fat:0.4,fiber:3,sodium:1,sugar:7,srv:'1 cup'},
 ];
 
+// ═══════════════════════════════════════════════════════════════════
+// VITAMINS & MINERALS — data
+// ═══════════════════════════════════════════════════════════════════
+// A food row may carry `mi`: {key: amount in that row's serving}, keys and units as in MICRO_DEFS.
+// A MISSING KEY MEANS UNKNOWN, NOT ZERO: totals treat it as "at least". `miPart:1` marks a recipe or
+// meal whose `mi` leaves out some ingredients.
+// Targets: National Academies RDA/AI, [19-30, 31-50, 51-70, 71+], m = men, f = women.
+// ul: upper limit from food + supplements; ulSupp: limit for supplements only. Nutrients whose limit
+// covers only one form (vitamins A and E, niacin, folate) have none here, because foods don't say which.
+var MICRO_DEFS=[
+  {k:'vitA',l:'Vitamin A',u:'mcg',m:[900,900,900,900],f:[700,700,700,700],src:'sweet potato, spinach, eggs'},
+  {k:'vitC',l:'Vitamin C',u:'mg',m:[90,90,90,90],f:[75,75,75,75],ul:2000,src:'bell pepper, broccoli, strawberries'},
+  {k:'vitD',l:'Vitamin D',u:'mcg',m:[15,15,15,20],f:[15,15,15,20],ul:100,src:'salmon, fortified milk, eggs'},
+  {k:'vitE',l:'Vitamin E',u:'mg',m:[15,15,15,15],f:[15,15,15,15],src:'almonds, avocado, olive oil'},
+  {k:'vitK',l:'Vitamin K',u:'mcg',m:[120,120,120,120],f:[90,90,90,90],src:'spinach, broccoli'},
+  {k:'b1',l:'Thiamin (B1)',u:'mg',m:[1.2,1.2,1.2,1.2],f:[1.1,1.1,1.1,1.1],src:'oats, black beans, enriched pasta'},
+  {k:'b2',l:'Riboflavin (B2)',u:'mg',m:[1.3,1.3,1.3,1.3],f:[1.1,1.1,1.1,1.1],src:'milk, yogurt, eggs'},
+  {k:'b3',l:'Niacin (B3)',u:'mg',m:[16,16,16,16],f:[14,14,14,14],src:'chicken, tuna, salmon'},
+  {k:'b6',l:'Vitamin B6',u:'mg',m:[1.3,1.3,1.7,1.7],f:[1.3,1.3,1.5,1.5],ul:100,src:'chicken, salmon, bananas'},
+  {k:'folate',l:'Folate',u:'mcg',m:[400,400,400,400],f:[400,400,400,400],src:'lentils, black beans, spinach'},
+  {k:'b12',l:'Vitamin B12',u:'mcg',m:[2.4,2.4,2.4,2.4],f:[2.4,2.4,2.4,2.4],src:'salmon, beef, milk'},
+  {k:'choline',l:'Choline',u:'mg',m:[550,550,550,550],f:[425,425,425,425],ul:3500,src:'eggs, chicken, salmon'},
+  {k:'calcium',l:'Calcium',u:'mg',m:[1000,1000,1000,1200],f:[1000,1000,1200,1200],ul:[2500,2500,2000,2000],src:'milk, yogurt, cheddar'},
+  {k:'iron',l:'Iron',u:'mg',m:[8,8,8,8],f:[18,18,8,8],ul:45,src:'lentils, beef, oats'},
+  {k:'magnesium',l:'Magnesium',u:'mg',m:[400,420,420,420],f:[310,320,320,320],ulSupp:350,src:'black beans, oats, almonds'},
+  {k:'phosphorus',l:'Phosphorus',u:'mg',m:[700,700,700,700],f:[700,700,700,700],ul:[4000,4000,4000,3000],src:'dairy, chicken, beans'},
+  {k:'potassium',l:'Potassium',u:'mg',m:[3400,3400,3400,3400],f:[2600,2600,2600,2600],src:'sweet potato, beans, avocado'},
+  {k:'zinc',l:'Zinc',u:'mg',m:[11,11,11,11],f:[8,8,8,8],ul:40,src:'beef, oats, beans'},
+  {k:'copper',l:'Copper',u:'mcg',m:[900,900,900,900],f:[900,900,900,900],ul:10000,src:'nuts, beans, sweet potato'},
+  {k:'selenium',l:'Selenium',u:'mcg',m:[55,55,55,55],f:[55,55,55,55],ul:400,src:'tuna, salmon, eggs'}
+];
+// Built-in foods and drinks, amounts per the serving shown in FOOD_DB / BEVERAGE list, in MICRO_DEFS
+// order. Calculated from USDA National Nutrient Database, Standard Reference 28 (public domain).
+var MICRO_DB={
+  "Chicken Breast (cooked)":[6,0,0.1,0.27,0.3,0.07,0.114,13.7,0.6,4,0.34,85.3,15,1.04,29,228,256,1,49,27.6],
+  "Ground Beef 90% lean":[4,0,0.1,0.17,0.8,0.042,0.151,5.07,0.369,6,2.21,66.1,12,2.24,20,184,321,4.79,72,16.6],
+  "Salmon (cooked)":[69,3.7,13.1,1.14,0.1,0.34,0.135,8.04,0.647,34,2.8,90.5,15,0.34,30,252,384,0.43,49,41.4],
+  "Tuna (canned in water)":[17,0,1.2,0.33,0.2,0.03,0.084,10.1,0.319,4,2.55,29.3,17,1.63,23,139,179,0.69,50,70.6],
+  "Eggs (large)":[74.5,0,1.1,0.515,0.15,0.033,0.257,0.032,0.0605,22,0.555,147,25,0.595,5,86,63,0.525,6.5,15.4],
+  "Egg Whites":[0,0,0,0,0,0.004,0.439,0.105,0.005,4,0.09,1.1,7,0.08,11,15,163,0.03,23,20],
+  "Greek Yogurt (plain, 0%)":[1,0,0,0.01,0,0.023,0.278,0.208,0.063,7,0.75,15.1,110,0.07,11,135,141,0.52,17,9.7],
+  "Cottage Cheese (1%)":[11,0,0,0.01,0.1,0.021,0.165,0.128,0.068,12,0.63,17.5,61,0.14,5,134,86,0.38,28,9],
+  "Whey Protein Powder":[0,0,0,0,0,0.183,0.605,0.341,0.182,9.9,0.735,67.2,141,0.339,58.5,396,150,1.85,14.7,8.01],
+  "Oatmeal (dry)":[0,0,0,0.42,2,0.46,0.155,1.12,0.1,32,0,40.4,52,4.25,138,410,362,3.64,391,28.9],
+  "Brown Rice (cooked)":[0,0,0,0.332,0.39,0.347,0.135,4.99,0.24,17.6,0,17.9,5.85,1.09,76,201,168,1.38,207,11.3],
+  "White Rice (cooked)":[0,0,0,0.0632,0,0.258,0.0205,2.33,0.147,153,0,3.32,15.8,1.9,19,67.9,55.3,0.774,109,11.8],
+  "Sweet Potato (baked)":[1100,22.3,0,0.809,2.62,0.122,0.121,1.7,0.326,6.84,0,14.9,43.3,0.787,30.8,61.6,542,0.365,184,0.228],
+  "Banana":[3.54,10.3,0,0.118,0.59,0.0366,0.0861,0.785,0.433,23.6,0,11.6,5.9,0.307,31.9,26,422,0.177,92,1.18],
+  "Apple":[5.46,8.37,0,0.328,4,0.0309,0.0473,0.166,0.0746,5.46,0,6.19,10.9,0.218,9.1,20,195,0.0728,49.1,0],
+  "Blueberries":[4.44,14.4,0,0.844,28.6,0.0548,0.0607,0.619,0.077,8.88,0,8.88,8.88,0.414,8.88,17.8,114,0.237,84.4,0.148],
+  "Broccoli (cooked)":[120,101,0,2.26,220,0.0983,0.192,0.863,0.312,168,0,62.6,62.4,1.05,32.8,105,457,0.702,95.2,2.5],
+  "Spinach (raw)":[141,8.43,0,0.609,145,0.0234,0.0567,0.217,0.0585,58.2,0,5.79,29.7,0.813,23.7,14.7,167,0.159,39,0.3],
+  "Avocado":[10.5,15,0,3.1,31.5,0.101,0.195,2.61,0.386,122,0,21.3,18,0.825,43.5,78,728,0.96,285,0.6],
+  "Almonds":[0,0,0,7.18,0,0.0574,0.319,1.01,0.0384,12.3,0,14.6,75.3,1.04,75.6,135,205,0.874,289,1.15],
+  "Olive Oil":[0,0,0,1.94,8.13,0,0,0,0,0,0,0.0405,0.135,0.0756,0,0,0.135,0,0,0],
+  "Whole Wheat Bread":[0,0,0,0.745,2.18,0.11,0.0468,1.24,0.0602,11.8,0,7.62,45.1,0.692,21,59.4,71.1,0.496,63.6,7.2],
+  "Pasta (cooked)":[0,0,0,0.084,0,0.384,0.19,2.36,0.0686,167,0,8.96,9.8,1.79,25.2,81.2,61.6,0.714,140,37],
+  "Milk (2%)":[134,0.488,2.93,0.0732,0.488,0.0952,0.451,0.224,0.0927,12.2,1.29,40,293,0.0488,26.8,224,342,1.17,14.6,6.1],
+  "Cheddar Cheese":[92.4,0,0.168,0.199,0.672,0.00812,0.12,0.0165,0.0185,7.56,0.308,4.62,199,0.0392,7.56,127,21.3,1.02,8.4,7.98],
+  "Black Beans (cooked)":[0,0,0,1.5,5.68,0.42,0.101,0.869,0.119,256,0,56.1,46.4,3.61,120,241,611,1.93,359,2.06],
+  "Lentils (cooked)":[0,2.97,0,0.218,3.37,0.335,0.145,2.1,0.352,358,0,64.7,37.6,6.59,71.3,356,731,2.51,497,5.54],
+  "Turkey Breast (cooked)":[3,0,0.2,0.06,0,0.043,0.19,11.8,0.83,9,1.76,76.4,14,0.97,28,253,297,1.52,60,30.7],
+  "Shrimp (cooked)":[90,0,0.1,2.2,0.4,0.032,0.024,2.68,0.242,24,1.66,135,91,0.32,37,306,170,1.63,258,49.5],
+  "Quinoa (cooked)":[0,0,0,1.17,0,0.198,0.204,0.762,0.228,77.7,0,42.5,31.4,2.76,118,281,318,2.02,355,5.18],
+  "Peanut Butter":[0,0,0,2.91,0.096,0.048,0.0614,4.2,0.141,27.8,0,20.2,15.7,0.557,53.8,107,179,0.803,135,1.31],
+  "Mixed Nuts":[0,0.112,0,3.06,3.61,0.056,0.056,1.32,0.0829,14,0,15.2,19.6,1.04,63,122,194,1.06,358,2.1],
+  "Whole Milk (1 cup)":[112,0,3.17,0.171,0.732,0.112,0.412,0.217,0.0878,12.2,1.1,34.9,276,0.0732,24.4,205,322,0.903,61,9.03],
+  "Canned Chickpeas":[1.52,0.152,0,0.441,5.17,0.038,0.0228,0.19,0.176,62.3,0,null,65.4,1.49,36.5,122,166,0.897,380,4.71],
+  "Tofu (firm)":[0,0.2,0,0.01,2.4,0.06,0.063,0.101,0.071,19,0,28.1,201,1.61,37,121,148,0.83,213,9.9],
+  "Edamame":[23.2,9.46,0,1.05,41.4,0.31,0.24,1.42,0.155,482,0,87.3,97.7,3.52,99.2,262,676,2.12,535,1.24],
+  "Orange":[14.4,69.7,0,0.236,0,0.114,0.0524,0.369,0.0786,39.3,0,11,52.4,0.131,13.1,18.3,237,0.0917,59,0.655],
+  "Strawberries":[1.44,84.7,0,0.418,3.17,0.0346,0.0317,0.556,0.0677,34.6,0,8.21,23,0.59,18.7,34.6,220,0.202,69.1,0.576],
+  "Coconut Water":[0,23.8,0,0,0,0.072,0,0,0,0,0,0,16.8,0.072,14.4,12,396,0.048,19.2,0],
+  "Black Coffee":[0,0,0,0.0237,0.237,0.0332,0.18,0.453,0.00237,4.74,0,6.16,4.74,0.0237,7.11,7.11,116,0.0474,4.74,0],
+  "Espresso Shot":[0,0.06,0,0.003,0.03,0.0003,0.0531,1.56,0.0006,0.3,0,0.78,0.6,0.039,24,2.1,34.5,0.015,15,0],
+  "Black Tea (plain)":[0,0,0,0,0,0,0.0332,0,0,11.8,0,0.948,0,0.0474,7.11,2.37,87.7,0.0474,23.7,0],
+  "Orange Juice (100%)":[4.98,83.7,0,0.498,0,0.115,0.0971,0.697,0.189,47.3,0,15.4,27.4,0.324,27.4,42.3,443,0.174,105,0.249],
+  "Apple Juice (100%)":[0,2.23,0,0.0248,0,0.0521,0.0422,0.181,0.0446,0,0,4.46,19.8,0.298,12.4,17.4,250,0.0496,29.8,0.248],
+  "Cranberry Juice (100%)":[5.06,23.5,0,3.04,12.9,0.0228,0.0455,0.23,0.132,2.53,0,8.35,20.2,0.632,15.2,32.9,195,0.253,139,0.253],
+  "Grapefruit Juice":[4.94,69.9,0,0.0988,0,0.104,0.0494,0.571,0.0494,24.7,0,19,34.6,0.272,19.8,37,319,0.198,76.6,0.247],
+  "Pineapple Juice":[0,25,0,0.05,0.75,0.145,0.0525,0.497,0.25,45,0,8.25,32.5,0.775,30,20,325,0.275,172,0.25],
+  "Green Veggie Juice (V8 style)":[85,132,0,2.48,14.8,0.121,0.0802,1.75,0.173,51,0,19.7,34,0.68,26.7,46.2,450,0.292,165,0.486],
+  "Whole Milk":[112,0,3.17,0.171,0.732,0.112,0.412,0.217,0.0878,12.2,1.1,34.9,276,0.0732,24.4,205,322,0.903,61,9.03],
+  "Skim Milk":[149,0,2.94,0.0245,0,0.11,0.446,0.23,0.0906,12.2,1.23,38.2,299,0.0735,26.9,247,382,1.03,31.9,7.59],
+  "Almond Milk (unsweetened)":[103,0,2.4,6.74,0,0.144,0.113,0.18,0.036,2.4,0,0,473,0.84,16.8,24,161,0.168,69.6,0.48],
+  "Soy Milk (plain)":[null,0,2.92,null,null,0.374,0.503,0.401,0.119,null,2.7,null,301,1.12,38.9,77.8,292,null,199,null],
+  "Chocolate Milk":[67.5,2.25,3.25,0.175,0.75,0.0925,0.405,0.312,0.1,12.5,0.825,42.5,280,0.6,32.5,252,418,1.02,162,4.75],
+  "Beer (regular, 12 oz)":[0,0,0,0,0,0.0178,0.089,1.83,0.164,21.4,0.0712,36,14.2,0.0712,21.4,49.8,96.1,0.0356,17.8,2.14],
+  "Light Beer (12 oz)":[0,0,0,0,0,0.0177,0.0531,1.38,0.12,21.2,0.0708,31.2,14.2,0.106,17.7,42.5,74.3,0.0354,21.2,1.42],
+  "Wine (red, 5 oz)":[0,0,0,0,0.588,0.00735,0.0456,0.329,0.0838,1.47,0,8.38,11.8,0.676,17.6,33.8,187,0.206,16.2,0.294],
+  "Wine (white, 5 oz)":[0,0,0,0,0.588,0.00735,0.0221,0.159,0.0735,1.47,0,6.32,13.2,0.397,14.7,26.5,104,0.176,5.88,0.147]
+};
+function _sig3(v){ return v?Number(v.toPrecision(3)):0; }
+// Only known keys with real, non-negative numbers get through (saved data and backups are untrusted).
+function cleanMicros(mi){
+  if(!mi||typeof mi!=='object') return null;
+  var out={}, any=false;
+  MICRO_DEFS.forEach(function(d){
+    var raw=mi[d.k]; if(raw==null||raw===''||typeof raw==='object'||typeof raw==='boolean') return;
+    var v=Number(raw); if(isFinite(v)&&v>=0){ out[d.k]=v; any=true; }
+  });
+  return any?out:null;
+}
+function builtinMicros(name){
+  var row=Object.prototype.hasOwnProperty.call(MICRO_DB,name)?MICRO_DB[name]:null; if(!row) return null;
+  var o={}; MICRO_DEFS.forEach(function(d,i){ if(row[i]!=null) o[d.k]=row[i]; });
+  return o;
+}
+// Copy vitamins from `src` onto a new food row, scaled by `mult` servings. Returns the row.
+function withMicros(item,src,mult){
+  var mi=cleanMicros(src&&src.mi); if(!mi) return item;
+  Object.keys(mi).forEach(function(k){ mi[k]=_sig3(mi[k]*(mult==null?1:mult)); });
+  item.mi=mi; if(src.miPart) item.miPart=1;
+  return item;
+}
+// Sum ingredients ({mi, miPart, qty}). Anything unknown in one ingredient makes the sum partial.
+function combineMicros(ings){
+  var sum={}, seen={}, part=false;
+  ings.forEach(function(ing){
+    var mi=cleanMicros(ing.mi); if(!mi||ing.miPart) part=true;
+    Object.keys(mi||{}).forEach(function(k){ sum[k]=(sum[k]||0)+mi[k]*(ing.qty||1); seen[k]=(seen[k]||0)+1; });
+  });
+  var keys=Object.keys(sum); if(!keys.length) return {};
+  if(keys.some(function(k){ return seen[k]<ings.length; })) part=true;
+  keys.forEach(function(k){ sum[k]=_sig3(sum[k]); });
+  var out={mi:sum}; if(part) out.miPart=1; return out;
+}
+// USDA FoodData Central search row → mi. `per` scales its per-100 g values to the serving shown.
+function usdaMicros(food,per){
+  var by={}; (food.foodNutrients||[]).forEach(function(n){ if(n&&n.value!=null) by[n.nutrientId]=Number(n.value); });
+  var ids={vitA:1106,vitC:1162,vitE:1109,vitK:1185,b1:1165,b2:1166,b3:1167,b6:1175,b12:1178,choline:1180,calcium:1087,iron:1089,magnesium:1090,phosphorus:1091,potassium:1092,zinc:1095,selenium:1103};
+  var o={}; Object.keys(ids).forEach(function(k){ if(by[ids[k]]!=null) o[k]=by[ids[k]]; });
+  if(by[1114]!=null) o.vitD=by[1114]; else if(by[1110]!=null) o.vitD=by[1110]/40;      // mcg, else IU
+  if(by[1190]!=null) o.folate=by[1190]; else if(by[1177]!=null) o.folate=by[1177];     // DFE, else total
+  if(by[1098]!=null) o.copper=by[1098]*1000;                                           // mg → mcg
+  return withMicros({},{mi:o},per).mi||null;
+}
+// Open Food Facts nutriments are in grams. `suffix` must be the basis the calories use.
+function offMicros(n,suffix){
+  var ids={vitA:'vitamin-a',vitC:'vitamin-c',vitD:'vitamin-d',vitE:'vitamin-e',vitK:'vitamin-k',b1:'vitamin-b1',b2:'vitamin-b2',b3:'vitamin-pp',b6:'vitamin-b6',folate:'vitamin-b9',b12:'vitamin-b12',choline:'choline',calcium:'calcium',iron:'iron',magnesium:'magnesium',phosphorus:'phosphorus',potassium:'potassium',zinc:'zinc',copper:'copper',selenium:'selenium'};
+  var o={}; MICRO_DEFS.forEach(function(d){ var v=n[ids[d.k]+suffix]; if(v!=null&&v!=='') o[d.k]=Number(v)*(d.u==='mg'?1e3:1e6); });
+  return withMicros({},{mi:o},1).mi||null;
+}
+FOOD_DB.forEach(function(f){ var mi=builtinMicros(f.n); if(mi) f.mi=mi; });
+
 var USDA_API_KEY='DEMO_KEY';
 // ── Anthropic API key for AI exercise descriptions ──────────────────
 // The key is NOT hard-coded here, so this file is safe to commit/share. It lives only in the
@@ -19487,7 +19641,8 @@ function fetchOpenFoodFacts(query, container){
         fiber:Math.round((n['fiber_serving']||n['fiber_100g']||0)*10)/10,
         sodium:Math.round((n['sodium_serving']||n['sodium_100g']||0)*1000),
         sugar:Math.round((n['sugars_serving']||n['sugars_100g']||0)*10)/10,
-        srv:p.serving_size||'100g'
+        srv:p.serving_size||'100g',
+        mi:offMicros(n,n['energy-kcal_serving']?'_serving':'_100g')
       };
     });
     if(results.length) renderUnifiedResults(results, container, false);
@@ -19564,6 +19719,7 @@ function saveAndAddCreatedFood(saveToMyFoods){
     srv:(el('createFoodServing')?el('createFoodServing').value:'').trim()||'1 serving',
     timing:'other'
   };
+  withMicros(item,{mi:readCreateMicros()},1);
   // Save to My Foods (custom foods list) if requested
   if(saveToMyFoods){
     if(!S.customFoods) S.customFoods=[];
@@ -19578,6 +19734,7 @@ function saveAndAddCreatedFood(saveToMyFoods){
   ['createFoodName','createFoodServing','createFoodCal','createFoodPro',
    'createFoodCarb','createFoodFat','createFoodFiber','createFoodSodium','createFoodSugar']
     .forEach(function(id){var e2=el(id);if(e2)e2.value='';});
+  renderCreateMicroInputs(true);
   closeModal('unifiedSearchModal');
   showToast(saveToMyFoods?'💾 Saved to My Foods & added to cart':'🛒 Added: '+name.slice(0,25));
 }
@@ -19888,6 +20045,7 @@ function logBevFromSearch(idx){
   if(b.cal>0){
     S.nutLog[k].snacks=S.nutLog[k].snacks||[];
     var snk={n:b.n+' ('+b.srv+')',cal:b.cal,pro:0,carb:Math.round(b.sugar||0),fat:0,fiber:0,sodium:b.sodium||0,sugar:b.sugar||0,srv:b.srv,timing:'other'};
+    withMicros(snk,{mi:builtinMicros(b.n)},1);
     if(b.cat==='Alcohol'){ snk.isAlcohol=true; snk.alc=b.alcG||14; snk.drinks=b.drinks||1; }
     S.nutLog[k].snacks.push(snk);
   }
@@ -20102,6 +20260,7 @@ function switchUnifiedTab(tab, btn){
   if(tab==='meals') renderMyMeals();
   if(tab==='restaurant') renderRestaurantTab('');
   if(tab==='create'){
+    renderCreateMicroInputs();
     // Don't clear if prefillCreateName already set a value
     var nameInp=el('createFoodName');
     if(nameInp&&!nameInp.value) nameInp.value='';
@@ -20117,9 +20276,12 @@ function fetchUSDAUnified(query, container){
   fetch(url).then(function(r){return r.json();}).then(function(data){
     if(!data.foods||!data.foods.length){fetchOpenFoodFacts(query,container);return;}
     var results=data.foods.slice(0,10).map(function(food){
-      var gn=function(id){var n=food.foodNutrients&&food.foodNutrients.find(function(x){return x.nutrientId===id;});return n?Math.round((n.value||0)*10)/10:0;};
+      // Search values are always per 100 g (or 100 ml). Branded rows show their label serving, so scale to it.
+      var size=Number(food.servingSize), sized=size>0&&/^(g|grm|gm|ml|mlt)$/i.test(food.servingSizeUnit||'');
+      var per=sized?size/100:1;
+      var gn=function(id){var n=food.foodNutrients&&food.foodNutrients.find(function(x){return x.nutrientId===id;});return n?Math.round((n.value||0)*per*10)/10:0;};
       var cal=Math.round(gn(1008)); if(!cal) return null;
-      return {n:food.description,cal:cal,pro:gn(1003),carb:gn(1005),fat:gn(1004),fiber:gn(1079),sodium:Math.round(gn(1093)),sugar:gn(2000),srv:food.servingSize?(Math.round(food.servingSize*10)/10+(food.servingSizeUnit||'g')):'100g'};
+      return {n:food.description,cal:cal,pro:gn(1003),carb:gn(1005),fat:gn(1004),fiber:gn(1079),sodium:Math.round(gn(1093)),sugar:gn(2000),srv:sized?(Math.round(size*10)/10+(/^m/i.test(food.servingSizeUnit)?'ml':'g')):'100g',mi:usdaMicros(food,per)};
     }).filter(Boolean);
     if(results.length) renderUnifiedResults(results, container, false);
     else fetchOpenFoodFacts(query, container);
@@ -20177,7 +20339,7 @@ function unifiedAddToCart(encodedFood){
   try{
     var f=JSON.parse(decodeURIComponent(encodedFood));
     var meal=el('unifiedMealSel')?el('unifiedMealSel').value:'dinner';
-    addToCart({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'}, meal);
+    addToCart(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'},f,1), meal);
     showToast('🛒 Added: '+f.n.slice(0,25));
   }catch(e){console.warn('unifiedAddToCart failed:',e);}
 }
@@ -20199,6 +20361,7 @@ function unifiedAddToCartQty(encodedFood, qty){
       srv: amt===1 ? f.srv : amt+' × '+f.srv,
       timing:'other'
     };
+    withMicros(item,f,amt);
     addToCart(item, meal);
     showToast('🛒 Added: '+item.n.slice(0,28));
   }catch(e){console.warn('unifiedAddToCartQty failed:',e);}
@@ -20845,7 +21008,7 @@ function addRestItemToMeal(encodedFood){
   try{
     var f=JSON.parse(decodeURIComponent(encodedFood));
     var meal=getRestMeal();
-    addToCart({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'}, meal);
+    addToCart(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'},f,1), meal);
     showToast('Added to '+meal.charAt(0).toUpperCase()+meal.slice(1));
   }catch(e){console.error('addRestItemToMeal',e);}
 }
@@ -20948,6 +21111,113 @@ function renderMicroNutrients(totals){
   }).join('');
 
   if(_microExpanded) bars.style.display='block';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// VITAMINS & MINERALS — daily totals (food + ticked supplements)
+// ═══════════════════════════════════════════════════════════════════
+var SUPP_MICRO={vitd:['vitD',1/40],magnesium:['magnesium',1],zinc:['zinc',1],vitc:['vitC',1],vitb12:['b12',1],calcium:['calcium',1],iron:['iron',1]}; // Vitamin D is dosed in IU
+var _vitOpen=false, _vitView='today';
+function _microBand(){ var a=parseInt(S.profile&&S.profile.age)||35; return a>70?3:a>50?2:a>30?1:0; }
+// One day: totals, supplement share, and how many foods leave each nutrient unknown.
+function dayMicros(k){
+  var out={tot:{},supp:{},unknown:{},foods:0,noData:[]};
+  MICRO_DEFS.forEach(function(d){ out.tot[d.k]=0; out.supp[d.k]=0; out.unknown[d.k]=0; });
+  var log=(S.nutLog&&S.nutLog[k])||{};
+  ['breakfast','lunch','dinner','snacks'].forEach(function(m){
+    (log[m]||[]).forEach(function(f){
+      if(!f) return;
+      var mi=cleanMicros(f.mi); out.foods++;
+      if(!mi) out.noData.push(String(f.n||'Food'));
+      MICRO_DEFS.forEach(function(d){
+        if(mi&&mi[d.k]!=null) out.tot[d.k]+=mi[d.k];
+        if(!mi||mi[d.k]==null||f.miPart) out.unknown[d.k]++;
+      });
+    });
+  });
+  var sl=(S.suppLog&&S.suppLog[k])||{};
+  Object.keys(SUPP_MICRO).forEach(function(id){
+    var e=sl[id]; if(!e||!e.taken) return;
+    var amt=(Number(e.dose)||suppDose(id))*SUPP_MICRO[id][1], key=SUPP_MICRO[id][0];   // old ticks stored no dose
+    if(!(amt>0)) return;
+    out.supp[key]+=amt; out.tot[key]+=amt;
+  });
+  return out;
+}
+// Average of the days with food logged among the 7 before today (today isn't finished yet).
+function weekMicros(){
+  var days=[], out={tot:{},supp:{},unknown:{},foods:0,noData:[],days:0};
+  for(var i=1;i<=7;i++){ var d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-i); var r=dayMicros(dKey(d)); if(r.foods) days.push(r); }
+  out.days=days.length;
+  MICRO_DEFS.forEach(function(d){
+    ['tot','supp','unknown'].forEach(function(p){
+      var sum=days.reduce(function(a,r){return a+r[p][d.k];},0);
+      out[p][d.k]=p==='unknown'?sum:days.length?sum/days.length:0;
+    });
+  });
+  days.forEach(function(r){ out.foods+=r.foods; out.noData=out.noData.concat(r.noData); });
+  return out;
+}
+function microRows(r){
+  var b=_microBand(), sex=(S.profile&&S.profile.gender)==='female'?'f':'m';
+  return MICRO_DEFS.map(function(d){
+    var goal=d[sex][b], v=r.tot[d.k], ul=Array.isArray(d.ul)?d.ul[b]:d.ul;
+    var over=(ul&&v>ul)?'total':(d.ulSupp&&r.supp[d.k]>d.ulSupp)?'supp':'';
+    return {d:d,v:v,goal:goal,ul:over==='supp'?d.ulSupp:ul,pct:Math.round(v/goal*100),over:over,met:v>=goal,atLeast:r.unknown[d.k]>0};
+  });
+}
+function _microNum(v){ return _sig3(v).toLocaleString('en-US'); }
+function toggleVitamins(){ _vitOpen=!_vitOpen; renderVitaminCard(); }
+function setVitaminView(v){ _vitView=v; renderVitaminCard(); }
+function renderVitaminCard(){
+  var body=el('nutVitBody'); if(!body) return;
+  var today=dayMicros(dKey(new Date())), week=_vitView==='week', r=week?weekMicros():today;
+  var tr=microRows(today), met=tr.filter(function(x){return x.met;}).length, overN=tr.filter(function(x){return x.over;}).length;
+  el('nutVitSummary').innerHTML='Today '+met+' of '+tr.length+' reached'+(overN?' <span style="color:var(--re)">· '+overN+' over limit</span>':'');
+  el('nutVitArrow').textContent=_vitOpen?'▲':'▼';
+  el('nutVitToggle').setAttribute('aria-expanded',_vitOpen?'true':'false');
+  body.style.display=_vitOpen?'block':'none';
+  if(!_vitOpen){ body.innerHTML=''; return; }
+  var tab=function(v,l){ var on=_vitView===v; return '<button type="button" aria-pressed="'+on+'" onclick="setVitaminView(\''+v+'\')" style="flex:1;padding:9px;border-radius:8px;font-size:12px;cursor:pointer;border:1px solid '+(on?'var(--gr)':'var(--b2)')+';background:'+(on?'rgba(34,197,94,.12)':'none')+';color:'+(on?'var(--gr)':'var(--mu)')+'">'+l+'</button>'; };
+  var html='<div style="display:flex;gap:6px;margin-bottom:10px">'+tab('today','Today so far')+tab('week','7-day average')+'</div>';
+  var note=function(t){ return '<div style="font-size:11px;color:var(--mu);line-height:1.5;margin-bottom:10px">'+t+'</div>'; };
+  var hasSupp=MICRO_DEFS.some(function(d){return r.supp[d.k]>0;});
+  if(week&&!r.days){ body.innerHTML=html+note('No food logged in the last 7 days before today. The average appears tomorrow, once you’ve logged a day.'); return; }
+  if(!week&&!r.foods&&!hasSupp){ body.innerHTML=html+note('Log food to see today’s vitamins and minerals.'); return; }
+  if(week) html+=note('Average of '+r.days+' logged day'+(r.days===1?'':'s')+' in the last 7, not counting today. One low day is fine; this is the number to watch.');
+  if(r.noData.length){
+    var cnt={}; r.noData.forEach(function(n){ cnt[n]=(cnt[n]||0)+1; });
+    var names=Object.keys(cnt), shown=names.slice(0,4).map(function(n){ return escapeHtml(n)+(cnt[n]>1?' ×'+cnt[n]:''); }).join(', ');
+    html+='<div style="font-size:11px;color:var(--ye);line-height:1.5;margin-bottom:10px;overflow-wrap:anywhere">No vitamin data for '+r.noData.length+' of '+r.foods+' foods: '+shown+(names.length>4?' and '+(names.length-4)+' more':'')+'. Real totals are probably higher.</div>';
+  }
+  // Over a limit first, then furthest from the target.
+  var rows=microRows(r).sort(function(a,b){ return (b.over?1:0)-(a.over?1:0)||a.pct-b.pct; });
+  html+=rows.map(function(x){
+    var d=x.d, col=x.over?'var(--re)':x.met?'var(--gr)':x.pct>=70?'var(--ye)':'var(--or)';
+    var iu=d.k==='vitD'?' ('+Math.round(x.v*40).toLocaleString('en-US')+' IU)':'';
+    var line=x.over?(x.over==='supp'?'Supplements are above the '+_microNum(x.ul)+' '+d.u+' limit for supplements':'Above the '+_microNum(x.ul)+' '+d.u+' upper limit')
+      :x.met?'':'Good sources: '+d.src;
+    return '<div data-micro="'+d.k+'" style="margin-bottom:10px">'+
+      '<div class="fbet" style="font-size:11px;margin-bottom:3px;gap:8px"><span>'+escapeHtml(d.l)+'</span>'+
+        '<span style="font-family:\'DM Mono\',monospace;font-size:10px;color:var(--mu);text-align:right">'+(x.atLeast?'≥ ':'')+_microNum(x.v)+iu+' / '+_microNum(x.goal)+' '+d.u+' · <span style="color:'+col+'">'+x.pct+'%</span></span></div>'+
+      '<div class="ctrk"><div class="cfill" style="width:'+Math.min(100,x.pct)+'%;background:'+col+'"></div></div>'+
+      (line?'<div style="font-size:10px;color:'+(x.over?'var(--re)':'var(--mu)')+';margin-top:3px">'+line+'</div>':'')+
+    '</div>';
+  }).join('');
+  html+=note((rows.some(function(x){return x.atLeast;})?'≥ means some foods don’t list that nutrient. ':'')+'Includes supplements you tick off below. Targets are the National Academies daily values for your age and sex; food values are USDA or label estimates. Iodine isn’t tracked.');
+  body.innerHTML=html;
+}
+// Optional label values on the Create Food form.
+function renderCreateMicroInputs(clear){
+  var box=el('createFoodMicros'); if(!box) return;
+  if(!box.children.length) box.innerHTML=MICRO_DEFS.map(function(d){
+    return '<div><label for="createMi_'+d.k+'">'+escapeHtml(d.l)+' ('+d.u+')</label><input type="number" inputmode="decimal" min="0" step="any" id="createMi_'+d.k+'" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--b2);background:var(--s3);color:#fff;font-size:13px;box-sizing:border-box"></div>';
+  }).join('');
+  if(clear){ MICRO_DEFS.forEach(function(d){ el('createMi_'+d.k).value=''; }); el('createFoodMicroBox').open=false; }
+}
+function readCreateMicros(){
+  var o={}; MICRO_DEFS.forEach(function(d){ var i=el('createMi_'+d.k); if(i&&i.value!=='') o[d.k]=i.value; });
+  return o;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -21510,11 +21780,14 @@ function buildRunNutritionBanner(){
 // ═══════════════════════════════════════════════════════════════════
 var _cpType='shake';
 function selCpType(t){_cpType=t;document.querySelectorAll('[data-cptype]').forEach(function(b){b.classList.toggle('active',b.dataset.cptype===t);});}
+// Quick-protein buttons → built-in food and how many of its servings the button stands for.
+var PROTEIN_PRESET_MICROS={'Whey Shake':['Whey Protein Powder',1.07],'Chicken Breast (6oz)':['Chicken Breast (cooked)',1.7],'Eggs x2':['Eggs (large)',2],'Tuna (can)':['Tuna (canned in water)',1.65],'Greek Yogurt':['Greek Yogurt (plain, 0%)',1.7],'Ground Beef 4oz (90%)':['Ground Beef 90% lean',1.13]};
 function logProteinItem(name,cal,pro,carb,fat,fiber,qty,type){
   var k=dKey(new Date());
   if(!S.nutLog)S.nutLog={};
   if(!S.nutLog[k])S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   var item={n:name,cal:cal,pro:pro,carb:carb,fat:fat,fiber:fiber||0,sodium:0,sugar:0,srv:'1 serving',timing:'protein',ptype:type||'shake'};
+  var pm=PROTEIN_PRESET_MICROS[name]; if(pm) withMicros(item,{mi:builtinMicros(pm[0])},pm[1]);
   // Shake/liquid protein also logs to water
   if(type==='shake'){
     var mlAmt=300; // ~10oz for average shake
@@ -21824,6 +22097,7 @@ function buildNutritionPage(){
 
   // Micronutrients, TDEE card, 7-day trend
   renderMicroNutrients(totals);
+  try{renderVitaminCard();}catch(e){console.warn('renderVitaminCard failed:',e);}
   renderTDEECard(calGoal, adjustedCalGoal, activityBurn, totals);
   try{renderAdaptiveTdeeCard();}catch(e){console.warn('renderAdaptiveTdeeCard:',e);}
   renderCalTrend(calGoal);
@@ -22150,7 +22424,7 @@ function confirmServingLog(){
   if(!S.nutLog[k]) S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   var _srvMeal=el('servingMealSel')?el('servingMealSel').value:'dinner';
   if(!S.nutLog[k][_srvMeal])S.nutLog[k][_srvMeal]=[];
-  S.nutLog[k][_srvMeal].push({n:r.name+' ('+eaten+' srv)',cal:Math.round(r.totalCal/r.servings*eaten),pro:Math.round(r.totalPro/r.servings*eaten*10)/10,carb:Math.round(r.totalCarb/r.servings*eaten*10)/10,fat:Math.round(r.totalFat/r.servings*eaten*10)/10,fiber:Math.round((r.totalFiber||0)/r.servings*eaten*10)/10,sodium:Math.round((r.totalSodium||0)/r.servings*eaten),sugar:Math.round((r.totalSugar||0)/r.servings*eaten*10)/10,srv:eaten+' serving'+(eaten!==1?'s':''),timing:'other'});
+  S.nutLog[k][_srvMeal].push(withMicros({n:r.name+' ('+eaten+' srv)',cal:Math.round(r.totalCal/r.servings*eaten),pro:Math.round(r.totalPro/r.servings*eaten*10)/10,carb:Math.round(r.totalCarb/r.servings*eaten*10)/10,fat:Math.round(r.totalFat/r.servings*eaten*10)/10,fiber:Math.round((r.totalFiber||0)/r.servings*eaten*10)/10,sodium:Math.round((r.totalSodium||0)/r.servings*eaten),sugar:Math.round((r.totalSugar||0)/r.servings*eaten*10)/10,srv:eaten+' serving'+(eaten!==1?'s':''),timing:'other'},{mi:r.totalMi,miPart:r.miPart},eaten/r.servings));
   saveS(); closeModal('servingModal'); buildNutritionPage(); showToast('🍳 '+r.name+' logged to '+_srvMeal+'!');
 }
 
@@ -22259,7 +22533,7 @@ function onRBIngSearch(q){
 function addRBIngredientFromDB(enc){
   try{
     var f=JSON.parse(decodeURIComponent(enc));
-    _rbIngredients.push({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1});
+    _rbIngredients.push(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1},f,1));
     renderRBIngredients();
     renderRBTotals();
     var si=el('rbIngSearch'); if(si) si.value='';
@@ -22334,7 +22608,8 @@ function saveBuiltRecipe(){
     tot.fat+=ing.fat*q; tot.fiber+=(ing.fiber||0)*q; tot.sodium+=(ing.sodium||0)*q; tot.sugar+=(ing.sugar||0)*q;
   });
   if(!S.recipes) S.recipes=[];
-  S.recipes.push({id:Date.now(),name:name,servings:srvs,
+  var rmi=combineMicros(_rbIngredients);
+  S.recipes.push({id:Date.now(),name:name,servings:srvs,totalMi:rmi.mi||null,miPart:rmi.miPart||0,
     totalCal:Math.round(tot.cal),totalPro:Math.round(tot.pro*10)/10,totalCarb:Math.round(tot.carb*10)/10,
     totalFat:Math.round(tot.fat*10)/10,totalFiber:Math.round(tot.fiber*10)/10,
     totalSodium:Math.round(tot.sodium),totalSugar:Math.round(tot.sugar*10)/10,
@@ -22376,7 +22651,7 @@ function onMPIngSearch(q){
 function addMPIngredientFromDB(enc){
   try{
     var f=JSON.parse(decodeURIComponent(enc));
-    _rbIngredients.push({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1});
+    _rbIngredients.push(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1},f,1));
     renderMPIngredients();
     renderMPTotals();
     var si=el('mpIngSearch'); if(si) si.value='';
@@ -22426,7 +22701,8 @@ function saveMealPrep(){
   var tot={cal:0,pro:0,carb:0,fat:0,fiber:0,sodium:0};
   _rbIngredients.forEach(function(ing){var q=ing.qty||1;tot.cal+=ing.cal*q;tot.pro+=ing.pro*q;tot.carb+=ing.carb*q;tot.fat+=ing.fat*q;tot.fiber+=(ing.fiber||0)*q;tot.sodium+=(ing.sodium||0)*q;});
   if(!S.mealPreps) S.mealPreps=[];
-  S.mealPreps.push({id:Date.now(),name:name,totalPortions:ports,remainingPortions:ports,
+  var pmi=withMicros({},combineMicros(_rbIngredients),1/ports);
+  S.mealPreps.push({id:Date.now(),name:name,perPortionMi:pmi.mi||null,miPart:pmi.miPart||0,totalPortions:ports,remainingPortions:ports,
     perPortionCal:Math.round(tot.cal/ports),perPortionPro:Math.round(tot.pro/ports*10)/10,
     perPortionCarb:Math.round(tot.carb/ports*10)/10,perPortionFat:Math.round(tot.fat/ports*10)/10,
     perPortionFiber:Math.round(tot.fiber/ports*10)/10,perPortionSodium:Math.round(tot.sodium/ports),
@@ -22474,7 +22750,7 @@ function logMealPrepPortion(idx){
   if(!S.nutLog) S.nutLog={};
   if(!S.nutLog[k]) S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   if(!S.nutLog[k][meal]) S.nutLog[k][meal]=[];
-  S.nutLog[k][meal].push({n:mp.name+' (meal prep)',cal:mp.perPortionCal,pro:mp.perPortionPro,carb:mp.perPortionCarb,fat:mp.perPortionFat,fiber:mp.perPortionFiber||0,sodium:mp.perPortionSodium||0,sugar:0,srv:'1 container',timing:'other'});
+  S.nutLog[k][meal].push(withMicros({n:mp.name+' (meal prep)',cal:mp.perPortionCal,pro:mp.perPortionPro,carb:mp.perPortionCarb,fat:mp.perPortionFat,fiber:mp.perPortionFiber||0,sodium:mp.perPortionSodium||0,sugar:0,srv:'1 container',timing:'other'},{mi:mp.perPortionMi,miPart:mp.miPart},1));
   mp.remainingPortions=Math.max(0,mp.remainingPortions-1);
   saveS();
   buildNutritionPage();
@@ -22594,7 +22870,7 @@ function getRecentFoods(){
       (log[m]||[]).slice().reverse().forEach(function(f){
         if(!seen[f.n]&&recent.length<10){
           seen[f.n]=true;
-          recent.push({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv||'1 serving'});
+          recent.push(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv||'1 serving'},f,1));
         }
       });
     });
@@ -33332,6 +33608,10 @@ function scanFoodsForSupp(suppId){
   });
 }
 
+function suppDose(id){
+  var cfg=(S.suppConfig||[]).find(function(c){return c&&c.id===id;}), def=SUPP_DEFS.find(function(d){return d.id===id;});
+  return Number(cfg?cfg.dose:def&&def.defaultDose)||0;
+}
 function isSuppTakenToday(suppId){
   var today=dKey(new Date());
   return !!(S.suppLog&&S.suppLog[today]&&S.suppLog[today][suppId]&&S.suppLog[today][suppId].taken);
@@ -33342,8 +33622,10 @@ function toggleSuppToday(suppId){
   if(!S.suppLog)S.suppLog={};
   if(!S.suppLog[today])S.suppLog[today]={};
   var cur=S.suppLog[today][suppId]||{taken:false};
-  S.suppLog[today][suppId]={taken:!cur.taken,dose:cur.dose||0};
+  // Keep the dose with the tick, so changing it later doesn't rewrite past days.
+  S.suppLog[today][suppId]={taken:!cur.taken,dose:suppDose(suppId)};
   saveS();
+  try{renderVitaminCard();}catch(e){}
   try{buildSuppTracker();}catch(e){}
   try{buildHomeSupps();}catch(e){}
 }
@@ -33444,7 +33726,10 @@ function saveSuppConfig(){
     return {id:def.id,enabled:enabled,dose:dose};
   });
   S.suppConfig=config;
+  var log=S.suppLog&&S.suppLog[dKey(new Date())];
+  if(log) config.forEach(function(c){ if(log[c.id]&&log[c.id].taken) log[c.id].dose=c.dose; });
   saveS();
+  try{renderVitaminCard();}catch(e){}
   closeModal('suppConfigModal');
   buildSuppTracker();
   showToast('💊 Supplement config saved!');
@@ -34034,6 +34319,11 @@ try{ if(typeof _CARDIO_TYPE_BY_NAME!=='undefined') _CARDIO_TYPE_BY_NAME['Treadmi
       <div><label>Sodium (mg)</label><input type="number" inputmode="numeric" id="createFoodSodium" placeholder="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--b2);background:var(--s3);color:#fff;font-size:13px;box-sizing:border-box"></div>
       <div><label>Sugar (g)</label><input type="number" inputmode="decimal" id="createFoodSugar" placeholder="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--b2);background:var(--s3);color:#fff;font-size:13px;box-sizing:border-box"></div>
     </div>
+    <details id="createFoodMicroBox" style="margin-bottom:12px">
+      <summary style="font-size:12px;color:var(--mu);cursor:pointer;padding:8px 0">Vitamins &amp; minerals (optional)</summary>
+      <div style="font-size:11px;color:var(--mu);margin-bottom:8px;line-height:1.5">Copy what the label lists, per serving. Leave the rest blank: blank counts as unknown, not zero.</div>
+      <div class="g2" id="createFoodMicros"></div>
+    </details>
     <div style="display:flex;gap:8px">
       <button onclick="saveAndAddCreatedFood(false)" class="btn btn-g bfw" style="flex:1">🛒 Add to Cart</button>
       <button onclick="saveAndAddCreatedFood(true)" class="btn btn-p bfw" style="flex:1">💾 Save &amp; Add</button>

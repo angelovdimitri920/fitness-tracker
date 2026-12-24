@@ -154,7 +154,8 @@ longer names used throughout this document: **Gear** â†’ `equipment`, **Run** â†
 | Barcode / Open Food Facts | `fetchOpenFoodFacts()`, `bcRenderProduct()` | Scan/lookup (names escaped) |
 | Beverages | `openBevPicker()`, `confirmBeverage()` | Volume-scaled cals/sodium + hydration |
 | Water | `homeQuickWater()` + page water UI | Daily water + chart |
-| Micronutrients | `renderMicroNutrients()`, `toggleMicroNutrients()` | Fiber/sugar/sodium/micros |
+| Fiber, sodium, sugar | `renderMicroNutrients()`, `toggleMicroNutrients()` | Bars against `S.nutGoals` |
+| Vitamins & minerals | `renderVitaminCard()`, `dayMicros()`, `weekMicros()`, `microRows()`; data in `MICRO_DEFS`, `MICRO_DB` | Food rows carry `mi` {key: amount for that row}; a missing key means unknown, not zero, and `miPart:1` means some ingredients had no data. Copy it with `withMicros(item, src, mult)` anywhere a new food row is built. Ticked supplements add their logged dose (`SUPP_MICRO`) |
 | Meal plans / prep / recipes | `openMealPlanner()`/`saveMealPlan()`/`applyMealPlan()`; `openMealPrepBuilder()`/`saveMealPrep()`/`logMealPrepPortion()`; `openRecipeBuilder()` | Plan, prep, recipes |
 | Copy yesterday | `copyYesterdayMeal()` | Clone a prior day |
 | Diet presets (14) | `DIET_PRESETS`, `MACRO_PRESETS`, diet picker | Macro split + science per diet |

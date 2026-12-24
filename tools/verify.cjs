@@ -744,6 +744,82 @@ let server, browser;
       removeWaterEntry(today,0);check(S.nutLog[today].water===0,'water removal');
       check(JSON.parse(localStorage.getItem(SK)).nutLog[today].water===0,'water not persisted');
     });
+    // ── Vitamins and minerals. Made-up profile and foods. ──
+    const near=(a,b,what)=>check(Math.abs(a-b)<=Math.abs(b)*0.011+1e-9,`${what}: ${a} not ${b}`);
+    const vitReset=(age=30,gender='male')=>{ reset(); _nutCart=[]; S.nutLog={}; S.suppLog={}; S.suppConfig=[]; Object.assign(S.profile,{age,gender}); _vitOpen=true; _vitView='today'; };
+    const vitRow=key=>{ renderVitaminCard(); const r=el('nutVitBody').querySelector(`[data-micro="${key}"]`); return r?r.textContent:''; };
+    test('vitamins follow a food through search, cart, quantity and log', () => {
+      vitReset(); const k=dKey(new Date()), milk=FOOD_DB.find(f=>f.n==='Milk (2%)');
+      near(milk.mi.calcium,293,'USDA calcium in a cup of 2% milk'); near(milk.mi.vitD,2.93,'its vitamin D');
+      el('unifiedMealSel').value='lunch'; unifiedAddToCartQty(encodeURIComponent(JSON.stringify(milk)),2); commitCart();
+      near(S.nutLog[k].lunch[0].mi.calcium,586,'doubled'); near(milk.mi.calcium,293,'built-in food changed');
+      check(/586 \/ 1,000 mg/.test(vitRow('calcium'))&&/59%/.test(vitRow('calcium'))&&!/≥/.test(vitRow('calcium')),vitRow('calcium'));
+      check(/5\.86 \(234 IU\) \/ 15 mcg/.test(vitRow('vitD')),vitRow('vitD'));
+      near(getRecentFoods()[0].mi.calcium,586,'recent foods'); removeFood(k,'lunch',0); check(!vitRow('calcium'),'removed food still counted');
+    });
+    test('every built-in food with vitamins has a full, valid row', () => {
+      Object.keys(MICRO_DB).forEach(n=>{ const r=MICRO_DB[n]; check(r.length===MICRO_DEFS.length&&r.every(v=>v===null||(isFinite(v)&&v>=0)),n);
+        check(FOOD_DB.some(f=>f.n===n)||BEVERAGE_DB.some(f=>f.n===n),'no such food: '+n); });
+      check(FOOD_DB.every(f=>f.mi),'food without vitamins: '+FOOD_DB.filter(f=>!f.mi).map(f=>f.n));
+      Object.values(PROTEIN_PRESET_MICROS).forEach(p=>check(builtinMicros(p[0]),'preset '+p[0]));
+    });
+    test('foods without vitamin data are named and totals become at-least', () => {
+      vitReset(); const k=dKey(new Date());
+      S.nutLog[k]={breakfast:[{n:'Eggs (large)',cal:78,mi:builtinMicros('Eggs (large)')}],lunch:[{n:'<b>Mystery</b> stew',cal:400},{n:'Label bar',cal:200,mi:{iron:2}}],dinner:[],snacks:[]};
+      check(/≥/.test(vitRow('calcium'))&&/≥/.test(vitRow('iron')),'unknown shown as exact'); near(dayMicros(k).tot.iron,2.595,'iron');
+      check(/No vitamin data for 1 of 3 foods: <b>Mystery<\/b> stew/.test(el('nutVitBody').textContent)&&!el('nutVitBody').querySelector('b'),'warning or escaping');
+      S.nutLog[k].lunch=[{n:'Bad',cal:1,mi:{calcium:'<img>',iron:-5,zinc:'3',junk:9,vitC:[4]}}]; const t=dayMicros(k).tot;
+      check(t.zinc===3+builtinMicros('Eggs (large)').zinc&&t.vitC===0&&!('junk' in t)&&isFinite(t.calcium)&&t.iron<1,'bad numbers counted: '+JSON.stringify(t));
+    });
+    test('ticked supplements count once, in the right unit, with their dose kept', () => {
+      vitReset(); const k=dKey(new Date()); S.suppConfig=[{id:'vitd',enabled:true,dose:800},{id:'magnesium',enabled:true,dose:400}];
+      toggleSuppToday('vitd'); check(/20 \(800 IU\) \/ 15 mcg/.test(vitRow('vitD')),vitRow('vitD'));
+      S.suppConfig[0].dose=2000; near(dayMicros(k).tot.vitD,20,'past tick rewritten');
+      S.suppLog[k].vitd.dose=0; near(dayMicros(k).tot.vitD,50,'old tick without a dose');
+      toggleSuppToday('vitd'); check(dayMicros(k).tot.vitD===0,'untick');
+      toggleSuppToday('magnesium'); check(/above the 350 mg limit for supplements/.test(vitRow('magnesium')),vitRow('magnesium'));
+      check(/1 over limit/.test(el('nutVitSummary').textContent),'limit not in header');
+      S.suppLog={}; S.nutLog[k]={lunch:[{n:'Beans',cal:1,mi:{magnesium:500}}]}; check(!/limit/.test(vitRow('magnesium')),'food magnesium flagged');
+    });
+    test('vitamin targets follow age and sex', () => {
+      const goal=(age,sex,key)=>{ vitReset(age,sex); return microRows(dayMicros('x')).find(r=>r.d.k===key).goal; };
+      check(goal(30,'male','magnesium')===400&&goal(31,'male','magnesium')===420,'magnesium at 31');
+      check(goal(30,'female','iron')===18&&goal(51,'female','iron')===8&&goal(55,'female','calcium')===1200&&goal(71,'male','vitD')===20,'women / older adults');
+    });
+    test('7-day average uses only earlier logged days', () => {
+      vitReset(); const day=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n); return dKey(d); };
+      const log=c=>({lunch:[{n:'F',cal:1,mi:{calcium:c}}]});
+      setVitaminView('week'); check(/No food logged/.test(el('nutVitBody').textContent),'empty week');
+      S.nutLog={[day(0)]:log(9000),[day(1)]:log(1000),[day(7)]:log(500),[day(8)]:log(9000)};
+      check(weekMicros().days===2&&weekMicros().tot.calcium===750,JSON.stringify(weekMicros().tot.calcium)); check(/75%/.test(vitRow('calcium')),'view');
+    });
+    test('recipes and meal prep carry vitamins per serving', () => {
+      vitReset(); const k=dKey(new Date()), enc=n=>encodeURIComponent(JSON.stringify(FOOD_DB.find(f=>f.n===n)));
+      openRecipeBuilder(); addRBIngredientFromDB(enc('Milk (2%)')); addRBIngredientFromDB(enc('Oatmeal (dry)')); updateRBQty(0,2); el('rbServings').value='2'; saveBuiltRecipe();
+      const want=(2*293+52)/2; quickLogRecipe(S.recipes[0].id); el('servingCountInp').value='1'; confirmServingLog();
+      const row=S.nutLog[k][el('servingMealSel').value][0]; near(row.mi.calcium,want,'recipe'); check(!row.miPart,'complete recipe marked partial');
+      openMealPrepBuilder(); addMPIngredientFromDB(enc('Milk (2%)')); _rbIngredients.push({n:'Sauce',cal:50,pro:0,carb:5,fat:1,qty:1}); el('mpPortions').value='2'; saveMealPrep();
+      S.nutLog={}; buildNutritionPage(); logMealPrepPortion(0); near(S.nutLog[k].dinner[0].mi.calcium,146.5,'portion');
+      check(S.nutLog[k].dinner[0].miPart===1&&/≥/.test(vitRow('calcium')),'missing ingredient not flagged');
+    });
+    test('created foods keep label vitamins; blanks stay unknown', () => {
+      vitReset(); S.customFoods=[]; switchUnifiedTab('create'); el('createFoodName').value='Fortified bar'; el('createFoodCal').value='200'; el('createMi_calcium').value='260'; el('createMi_iron').value='0';
+      saveAndAddCreatedFood(true); const f=S.customFoods[0];
+      check(JSON.stringify(f.mi)==='{"calcium":260,"iron":0}',JSON.stringify(f.mi)); check(el('createMi_calcium').value==='','form not cleared');
+      check(_nutCart[0].item.mi.calcium===260,'cart'); _nutCart=[];
+    });
+    test('USDA and Open Food Facts rows use the right units and serving', () => {
+      const n=(nutrientId,value)=>({nutrientId,value}), usda=(food)=>{ let got; const f=fetch,r=renderUnifiedResults;
+        window.fetch=()=>({then(a){const v=a({json:()=>({foods:[food]})}); return {then(b){b(v);return {catch(){}};}};}}); renderUnifiedResults=i=>{got=i[0];};
+        try{fetchUSDAUnified('x',null);}finally{window.fetch=f;renderUnifiedResults=r;} return got; };
+      const nut=[n(1008,60),n(1003,10),n(1093,33.3),n(1087,100),n(1110,40),n(1098,0.2)];
+      const b=usda({description:'Yogurt',servingSize:180,servingSizeUnit:'GRM',foodNutrients:nut});
+      check(b.cal===108&&b.pro===18&&b.sodium===60&&b.srv==='180g','branded row not per serving: '+JSON.stringify(b)); near(b.mi.calcium,180,'calcium'); near(b.mi.vitD,1.8,'IU to mcg'); near(b.mi.copper,360,'copper');
+      const g=usda({description:'Yogurt',foodNutrients:nut}); check(g.cal===60&&g.srv==='100g'&&!('iron' in g.mi),'per 100 g row: '+JSON.stringify(g));
+      const o=offMicros({calcium_serving:0.3,'vitamin-d_serving':2.5e-6,iron_100g:0.001},'_serving'); near(o.calcium,300,'OFF calcium'); near(o.vitD,2.5,'OFF vitamin D'); check(!('iron' in o),'mixed bases');
+      bcRenderProduct({product_name:'Milk',serving_size:'240ml',nutriments:{'energy-kcal_serving':120,calcium_serving:0.3}},'123456'); el('bcServings').value='2'; S.nutLog={}; bcLog();
+      near(S.nutLog[dKey(new Date())].snacks[0].mi.calcium,600,'barcode'); S.nutLog={};
+    });
     test('recovery, check-in, goals and supplement toggles persist', () => {
       reset();const k=dKey(new Date());setRecovery(k,'energy',4);check(S.recovery[k].energy===4,'recovery');
       ciMood=4;ciSleep='good';el('checkinWeight').value='210';saveCheckin();check(S.checkins.length===1&&S.checkins[0].mood===4,'check-in');

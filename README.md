@@ -256,7 +256,9 @@ markers. **Feature-complete.** Could add: progress photos and a weight-vs-intake
 - **Beverages** — quick logger (water/coffee/tea/soda/juice) with volume-scaled calories/sodium
   and hydration weighting.
 - **Water tracking** — daily water with a goal + 14-day chart.
-- **Micronutrients** — fiber/sugar/sodium and micro breakdown.
+- **Vitamins & minerals** — 20 nutrients totaled from food and ticked supplements, for today or as a
+  7-day average, against age- and sex-based targets. Foods with no vitamin data are named, not counted as zero.
+- **Fiber, sodium and sugar** — daily totals against goals.
 - **Meal plans** (build & apply reusable day-plans), **meal prep** (log portions from batches),
   **recipes** (build + log servings with macro estimation), and **copy yesterday**.
 - **14 diet presets** — High-Protein, Balanced, Keto, Mediterranean, Pescatarian, Vegetarian,
