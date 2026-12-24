@@ -22095,9 +22095,9 @@ function buildNutritionPage(){
     }).join('');
   }
 
+  try{renderVitaminCard();}catch(e){console.warn('renderVitaminCard failed:',e);}
   // Micronutrients, TDEE card, 7-day trend
   renderMicroNutrients(totals);
-  try{renderVitaminCard();}catch(e){console.warn('renderVitaminCard failed:',e);}
   renderTDEECard(calGoal, adjustedCalGoal, activityBurn, totals);
   try{renderAdaptiveTdeeCard();}catch(e){console.warn('renderAdaptiveTdeeCard:',e);}
   renderCalTrend(calGoal);
