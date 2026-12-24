@@ -5361,7 +5361,7 @@ function loadS(){try{var s=localStorage.getItem(SK);return s?JSON.parse(s):null;
 // True while a restore candidate is migrated and checked: nothing may be written or
 // published to the live catalogues until the candidate is accepted.
 var _restoreDryRun=false;
-function saveS(){if(_restoreDryRun)return true;try{localStorage.setItem(SK,JSON.stringify(S));}catch(e){console.warn('saveS: localStorage write failed (quota exceeded?)',e);showToast('⚠️ Could not save — storage full. Export a backup!');return false;}try{if(typeof _autoSplitCache!=='undefined')_autoSplitCache={};}catch(e){}try{if(typeof nasMaybeAutoBackup==='function')nasMaybeAutoBackup();}catch(e){}return true;}
+function saveS(){if(_restoreDryRun)return true;try{noteSchedule();}catch(e){}try{localStorage.setItem(SK,JSON.stringify(S));}catch(e){console.warn('saveS: localStorage write failed (quota exceeded?)',e);showToast('⚠️ Could not save — storage full. Export a backup!');return false;}try{if(typeof _autoSplitCache!=='undefined')_autoSplitCache={};}catch(e){}try{if(typeof nasMaybeAutoBackup==='function')nasMaybeAutoBackup();}catch(e){}return true;}
 
 // ── Shared time/format helpers (extracted from duplicate local functions) ──
 // fmtRunTime: formats fractional minutes → "1h 30m 45s" or "30m 45s"
@@ -5577,6 +5577,7 @@ if(!S.strength.tricepcd)S.strength.tricepcd=50;
 if(!S.strength.pullups)S.strength.pullups=5;
 if(!S.strength.dips)S.strength.dips=8;
 if(!S.dayConfig)S.dayConfig={};
+try{noteSchedule();}catch(e){}
 if(!S.measurements)S.measurements=[];
 if(!S.nutLog)S.nutLog={};
 if(!S.recipes)S.recipes=[];
@@ -5832,6 +5833,65 @@ function autoSplitFor(k){
 }
 function getEffTpl(k){var gym=S.sessions[k]&&S.sessions[k].gym;if(gym&&gym.split&&sessionHasActivity(gym)&&!isLiveSession(k,'gym'))return gym.split;var _lg=loggedGymSplits()[k];if(_lg)return _lg;var c=S.dayConfig[k];if(c&&c.split&&c.split!=='auto')return c.split;if(S.prefs&&S.prefs.autoRotateSplits)return autoSplitFor(k);var d=new Date(k+'T12:00:00'),dow=d.getDay();return S.daySched[dow]||'upper';}
 function getDayType(k){var c=S.dayConfig[k];if(c&&c.type){var _ct=c.type;if((S.prefs&&S.prefs.runMode===false)&&(_ct==='run'))return'rest';if((S.prefs&&S.prefs.runMode===false)&&(_ct==='both'))return'gym';return _ct;}var d=new Date(k+'T12:00:00'),dow=d.getDay(),isG=S.setup.gymDays.includes(dow),isR=S.setup.runDays.includes(dow)&&(S.prefs?S.prefs.runMode!==false:true);if(isG&&isR)return'both';if(isG)return'gym';if(isR)return'run';return'rest';}
+// ── What a past day was planned to be (streaks) ──
+// The weekly schedule holds no dates, so S.schedLog keeps one entry per change
+// ({from, gym, run}). Changing the schedule then never re-judges days already gone by. The first
+// entry (from '') also covers everything before the log existed. Called on load and every save.
+function noteSchedule(){
+  var days=function(a){return (Array.isArray(a)?a:[]).filter(function(d,i,l){return Number.isInteger(d)&&l.indexOf(d)===i;}).sort();};
+  var runOn=!(S.prefs&&S.prefs.runMode===false), today=dKey(new Date());
+  var now={from:today,gym:days(S.setup.gymDays),run:runOn?days(S.setup.runDays):[]};
+  var same=function(a,b){return a.gym.join()===b.gym.join()&&a.run.join()===b.run.join();};
+  var log=(Array.isArray(S.schedLog)?S.schedLog:[]).filter(function(e){return e&&typeof e.from==='string'&&Array.isArray(e.gym)&&Array.isArray(e.run);});
+  if(!log.length) log=[Object.assign(now,{from:''})];
+  else if(!same(log[log.length-1],now)){
+    // Several changes on one day leave one entry; changing back leaves none.
+    if(log[log.length-1].from===today) log.pop();
+    if(!log.length||!same(log[log.length-1],now)) log.push(now);
+  }
+  S.schedLog=log;
+}
+// 'gym' | 'run' | 'both' | 'rest' as planned at the time: the day's own setting first, else the
+// weekly schedule in force on that date. getDayType is what the day is set to NOW.
+function plannedDayType(k){
+  var c=S.dayConfig&&S.dayConfig[k], t=c&&(c.planned||c.type);
+  if(t&&t!=='auto') return (S.prefs&&S.prefs.runMode===false)?(t==='run'?'rest':t==='both'?'gym':t):t;
+  var log=S.schedLog||[], e=null;
+  for(var i=log.length-1;i>=0&&!e;i--) if(log[i].from<=k) e=log[i];
+  if(!e) return getDayType(k);
+  var dow=new Date(k+'T12:00:00').getDay(), g=e.gym.indexOf(dow)>=0, r=e.run.indexOf(dow)>=0;
+  return g&&r?'both':g?'gym':r?'run':'rest';
+}
+// Before a past day's type is edited, keep what it was planned as: marking a missed day as Rest
+// afterwards does not make it a planned rest day.
+function keepPlannedType(k){
+  if(k>=dKey(new Date())||(S.dayConfig[k]&&S.dayConfig[k].planned)) return;
+  var t=plannedDayType(k);
+  if(!S.dayConfig[k]) S.dayConfig[k]={};
+  S.dayConfig[k].planned=t;
+}
+// Training days in a row with no missed planned day between them. A planned rest day neither
+// breaks nor adds to the streak, and today only counts once trained. `kind`: 'gym' (gym or home
+// lifting) or 'run' looks at that training only; omitted = any training.
+function trainingStreak(kind){
+  var today=dKey(new Date()), done={};
+  (S.history||[]).forEach(function(h){
+    if(!h||!/^\d{4}-\d\d-\d\d$/.test(h.date)||h.date>today) return;
+    if(kind==='gym'?isResistanceWorkout(h):kind==='run'?h.type==='run':true) done[h.date]=true;
+  });
+  var out={current:0,longest:0,start:'',end:''}, first=Object.keys(done).sort()[0], start='';
+  if(!first) return out;
+  for(var d=new Date(first+'T12:00:00'),k=first;k<=today;d.setDate(d.getDate()+1),k=dKey(d)){
+    if(done[k]){
+      if(!out.current++) start=k;
+      if(out.current>out.longest){ out.longest=out.current; out.start=start; out.end=k; }
+    }else if(k!==today&&out.current){
+      var t=plannedDayType(k);
+      if(kind?(t===kind||t==='both'):t!=='rest') out.current=0;
+    }
+  }
+  return out;
+}
 var vDate=new Date(),cMode='gym',timerInt=null,timerSecs=0,ciMood=0,ciSleep='',editDK=null,mDayType='rest',mDaySplit='auto',_originalDtype='rest';
 function dKey(d){
   // Use LOCAL date to avoid UTC offset shifting the date key
@@ -6037,7 +6097,7 @@ setInterval(_checkDayRollover,60000);
 var _isFirstTime=!S.profile.name&&!S.history.length;
 if(_isFirstTime){setTimeout(function(){showFirstTimeWelcome();},600);}
 },1800);});
-function updateStreak(){var tk=dKey(new Date()),yk=dKey(new Date(Date.now()-864e5)),dates=[],i;S.history.forEach(function(h){if(dates.indexOf(h.date)<0)dates.push(h.date);});dates.sort().reverse();var st=0,ch=tk;for(i=0;i<dates.length;i++){var d=dates[i];if(d===ch||d===yk){st++;ch=dKey(new Date(new Date(d+'T12:00:00').getTime()-864e5));}else if(d<ch)break;}S.streak=st;el('streakRing').textContent=st;}
+function updateStreak(){S.streak=trainingStreak().current;el('streakRing').textContent=S.streak;}
 function changeDate(delta){vDate.setDate(vDate.getDate()+delta);var diff=Math.round((vDate-new Date())/864e5);if(diff>90||diff<-365){vDate.setDate(vDate.getDate()-delta);return;}updateDateDisplay();buildWeekStrip();buildTodayWorkout();}
 function goToToday(){vDate=new Date();updateDateDisplay();buildWeekStrip();buildTodayWorkout();}
 
@@ -10897,7 +10957,7 @@ function updatePlanWeekSummary() {
     var dtype = getDayType(k);
     if (dtype === 'gym' || dtype === 'both') planned++;
     if (dtype === 'run' || dtype === 'both') planned++;
-    var gDone = S.history.some(function(h){ return h.date===k && h.type==='gym'; });
+    var gDone = S.history.some(function(h){ return h.date===k && isResistanceWorkout(h); });
     var rDone = S.history.some(function(h){ return h.date===k && h.type==='run'; });
     if (gDone) completed++;
     if (rDone) completed++;
@@ -11325,6 +11385,7 @@ function setDType(t){
   // Immediately persist so closing the modal without "Save Day" doesn't lose the change
   if(editDK){
     if(!S.dayConfig[editDK])S.dayConfig[editDK]={};
+    keepPlannedType(editDK);
     S.dayConfig[editDK].type=mDayType;
     _originalDtype=mDayType;
     saveS();
@@ -11344,7 +11405,7 @@ function buildSplitGrid(){
 }
 function setSplit(s){mDaySplit=s;buildSplitGrid();buildDayPreview();}
 function buildDayPreview(){var p=el('dayPreviewArea');if(!p)return;if(mDayType==='rest'){p.innerHTML='<div style="text-align:center;color:var(--mu);font-size:13px;padding:10px 0">😴 Rest day</div>';return;}var h='';if(mDayType==='run'||mDayType==='both')h+='<div class="csm" style="margin-bottom:7px"><div style="font-size:11px;color:var(--ru);font-family:\'DM Mono\',monospace">🏃 Run session per marathon plan</div></div>';if(mDayType==='gym'||mDayType==='both'){var _lgS=loggedGymSplits()[editDK];var tplKey=_lgS||(mDaySplit==='auto'?getEffTpl(editDK):mDaySplit),tpl=WTPL[tplKey];if(tpl){h+='<div class="csm"><div style="font-size:12px;font-weight:600;margin-bottom:5px">🏋️ '+escapeHtml(tpl.focus)+(_lgS?' <span style="font-size:9px;color:var(--gr)">✓ trained</span>':(mDaySplit==='auto'&&S.prefs&&S.prefs.autoRotateSplits?' <span style="font-size:9px;color:#a78bfa">🔄 auto</span>':''))+'</div>'+tpl.exercises.slice(0,4).map(function(e){return'<div style="font-size:11px;color:var(--mu);margin:2px 0">• '+escapeHtml(e.n)+'</div>';}).join('');if(tpl.exercises.length>4)h+='<div style="font-size:10px;color:var(--mu);margin-top:2px">+'+( tpl.exercises.length-4)+' more</div>';h+='<div style="font-size:10px;color:var(--bl);margin-top:4px">📍 '+escapeHtml(tpl.cardio[0].n)+' ('+escapeHtml(tpl.cardio[0].dur)+'m)</div></div>';}}p.innerHTML=h;}
-function saveDayConfig(){if(!editDK)return;if(!S.dayConfig[editDK])S.dayConfig[editDK]={};S.dayConfig[editDK].type=mDayType;S.dayConfig[editDK].split=mDaySplit;var _dniSave=el('dayNoteInput');if(_dniSave)S.dayConfig[editDK].note=_dniSave.value.trim();saveS();closeModal('dayModal');buildPlanCalendar();buildWeekStrip();buildTodayWorkout();showToast('✅ Day saved');}
+function saveDayConfig(){if(!editDK)return;if(!S.dayConfig[editDK])S.dayConfig[editDK]={};keepPlannedType(editDK);S.dayConfig[editDK].type=mDayType;S.dayConfig[editDK].split=mDaySplit;var _dniSave=el('dayNoteInput');if(_dniSave)S.dayConfig[editDK].note=_dniSave.value.trim();saveS();closeModal('dayModal');buildPlanCalendar();buildWeekStrip();buildTodayWorkout();showToast('✅ Day saved');}
 
 // ── Weekly Schedule Editor ────────────────────────────────────
 var _schedEdit = {}; // {dow: {type, split}} staging area
@@ -13563,16 +13624,7 @@ function buildAllTimeStats(){
   var totPRs=hist.reduce(function(a,h){return a+((h.prs&&h.prs.length)||0);},0);
   var totTime=hist.reduce(function(a,h){return a+(h.duration||0);},0);
   var totCal=hist.reduce(function(a,h){return a+(h.calories||0);},0);
-  // Longest gym streak
-  var sortedDays=[],seen={};
-  hist.forEach(function(h){if(!seen[h.date]){seen[h.date]=true;sortedDays.push(h.date);}});
-  sortedDays.sort();
-  var longestStreak=0,curStreak=0,prevDate=null;
-  sortedDays.forEach(function(d){
-    if(prevDate){var gap=(new Date(d)-new Date(prevDate))/864e5;if(gap<=1.5)curStreak++;else curStreak=1;}else curStreak=1;
-    if(curStreak>longestStreak)longestStreak=curStreak;
-    prevDate=d;
-  });
+  var longestStreak=trainingStreak().longest;
   var _wu2=getWeightUnit();
   var totVolDisp=getWeightUnit()==='kg'?Math.round(totVol*0.4536):totVol;
   var stats=[
@@ -13586,7 +13638,7 @@ function buildAllTimeStats(){
   el2.innerHTML='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'
     +stats.map(function(s){return '<div style="text-align:center;padding:8px 0"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.4rem;color:'+escapeHtml(s.c)+'">'+escapeHtml(s.v)+'</div><div style="font-size:9px;color:var(--mu);font-family:\'DM Mono\',monospace;line-height:1.3">'+escapeHtml(s.l)+'</div></div>';}).join('')
     +'</div>'
-    +(longestStreak>1?'<div style="font-size:11px;color:var(--ye);text-align:center;margin-top:6px;font-family:\'DM Mono\',monospace">🔥 Best streak: '+longestStreak+' days in a row</div>':'');
+    +(longestStreak>1?'<div style="font-size:11px;color:var(--ye);text-align:center;margin-top:6px;font-family:\'DM Mono\',monospace">🔥 Best streak: '+longestStreak+' training days in a row</div>':'');
 }
 
 // ── Workout Type Breakdown ────────────────────────────────────
@@ -13617,26 +13669,15 @@ function buildStreakDetails(){
   var el2=el('streakDetails'); if(!el2) return;
   var hist=S.history||[];
   if(!hist.length){el2.innerHTML='<div style="font-size:11px;color:var(--mu)">Log workouts to see streak info.</div>';return;}
-  var days=[]; var seen={};
-  hist.forEach(function(h){if(!seen[h.date]){seen[h.date]=true;days.push(h.date);}});
-  days.sort();
-  var longestStreak=0,curStreak=0,streakStart='',longestStart='',longestEnd='';
-  var prevDate=null;
-  days.forEach(function(d){
-    if(prevDate){var gap=(new Date(d)-new Date(prevDate))/864e5;
-      if(gap<=1.5){curStreak++;if(curStreak>longestStreak){longestStreak=curStreak;longestEnd=d;longestStart=days[days.indexOf(d)-curStreak+1]||streakStart;}}
-      else{curStreak=1;streakStart=d;}
-    }else{curStreak=1;streakStart=d;}
-    if(curStreak>longestStreak){longestStreak=curStreak;longestStart=streakStart;longestEnd=d;}
-    prevDate=d;
-  });
-  var now=new Date();var lastDay=new Date(days[days.length-1]);var daysSinceLast=Math.round((now-lastDay)/864e5);
-  var curStreakCount=daysSinceLast<=1?curStreak:0;
+  var st=trainingStreak(), longestStreak=st.longest, longestStart=st.start, longestEnd=st.end, curStreakCount=st.current;
+  var lastDay=hist.map(function(h){return h.date;}).sort().pop();
+  var daysSinceLast=Math.round((new Date(dKey(new Date())+'T12:00:00')-new Date(lastDay+'T12:00:00'))/864e5);
   el2.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
     +'<div style="text-align:center;padding:10px;background:rgba(245,196,0,.06);border-radius:8px;border:1px solid rgba(245,196,0,.15)"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.6rem;color:var(--ye)">'+longestStreak+'</div><div style="font-size:9px;color:var(--mu);font-family:\'DM Mono\',monospace">BEST STREAK (days)</div></div>'
     +'<div style="text-align:center;padding:10px;background:rgba(16,185,129,.06);border-radius:8px;border:1px solid rgba(16,185,129,.15)"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.6rem;color:var(--gr)">'+curStreakCount+'</div><div style="font-size:9px;color:var(--mu);font-family:\'DM Mono\',monospace">CURRENT STREAK (days)</div></div>'
     +'</div>'
     +(longestStreak>1?'<div style="font-size:10px;color:var(--mu);font-family:\'DM Mono\',monospace">Best streak: '+fmtDate(longestStart)+' → '+fmtDate(longestEnd)+'</div>':'')
+    +'<div style="font-size:10px;color:var(--mu);margin-top:6px">Counts training days. Planned rest days don\'t break it.</div>'
     +(daysSinceLast>1?'<div style="font-size:11px;color:var(--or);margin-top:6px">Last workout was '+daysSinceLast+' days ago — keep it going! 💪</div>':'');
 }
 
@@ -16407,7 +16448,7 @@ function _gClubTotal(){return _gBestLoad(_gIsBench)+_gBestLoad(_gIsSquat)+_gBest
 function _gLongestRun(){return (S.history||[]).reduce(function(m,h){return h.type==='run'?Math.max(m,h.distance||0):m;},0);}
 function _gRunCount(){return (S.history||[]).filter(function(h){return h.type==='run';}).length;}
 function _gGymCount(){return (S.history||[]).filter(function(h){return h.type==='gym';}).length;}
-function _gLongestStreak(){var ds=Array.from(new Set((S.history||[]).map(function(h){return h.date;}))).sort();if(!ds.length)return 0;var best=1,cur=1;for(var i=1;i<ds.length;i++){var diff=Math.round((new Date(ds[i]+'T12:00:00')-new Date(ds[i-1]+'T12:00:00'))/864e5);if(diff===1){cur++;if(cur>best)best=cur;}else if(diff>1){cur=1;}}return best;}
+function _gLongestStreak(){return trainingStreak().longest;}
 function _gPerfectWeeks(){
   if(!S.history||!S.history.length)return 0;
   var gd=S.setup.gymDays||[],rd=(S.prefs&&S.prefs.runMode===false)?[]:(S.setup.runDays||[]);
@@ -16423,7 +16464,7 @@ function _gPerfectWeeks(){
     var anySched=false,allDone=true;
     for(var i=0;i<7;i++){
       var d=new Date(cur);d.setDate(cur.getDate()+i);var dk=dKey(d),dow=d.getDay();
-      if(gd.indexOf(dow)>=0){anySched=true;if(!S.history.some(function(h){return h.date===dk&&h.type==='gym';}))allDone=false;}
+      if(gd.indexOf(dow)>=0){anySched=true;if(!S.history.some(function(h){return h.date===dk&&isResistanceWorkout(h);}))allDone=false;}
       if(rd.indexOf(dow)>=0){anySched=true;if(!S.history.some(function(h){return h.date===dk&&h.type==='run';}))allDone=false;}
     }
     if(anySched&&allDone)count++;
@@ -17019,7 +17060,7 @@ function buildActiveGoals(){
   var _gd=S.setup.gymDays||[],_rd=(S.prefs&&S.prefs.runMode===false)?[]:(S.setup.runDays||[]);
   var _sched=0,_done=0;
   for(var _i=0;_i<7;_i++){var _dd=new Date(wkStart);_dd.setDate(wkStart.getDate()+_i);var _dk=dKey(_dd),_dow=_dd.getDay();
-    if(_gd.indexOf(_dow)>=0){_sched++;if(S.history.some(function(h){return h.date===_dk&&h.type==='gym';}))_done++;}
+    if(_gd.indexOf(_dow)>=0){_sched++;if(S.history.some(function(h){return h.date===_dk&&isResistanceWorkout(h);}))_done++;}
     if(_rd.indexOf(_dow)>=0){_sched++;if(S.history.some(function(h){return h.date===_dk&&h.type==='run';}))_done++;}}
   goals.push({
     icon:'📅', label:'Weekly Schedule',
@@ -17136,26 +17177,12 @@ function buildUpcomingMilestones(){
 
 function buildStreakDisplay(){
   var el2=el('streakDisplay'); if(!el2) return;
-  var gymStreak=0, runStreak=0;
-  var today=dKey(new Date()), yesterday=dKey(new Date(Date.now()-864e5));
-  var gymDates=S.history.filter(function(h){return h.type==='gym';}).map(function(h){return h.date;}).filter(function(d,i,a){return a.indexOf(d)===i;}).sort().reverse();
-  var runDates=S.history.filter(function(h){return h.type==='run';}).map(function(h){return h.date;}).filter(function(d,i,a){return a.indexOf(d)===i;}).sort().reverse();
-
-  function calcStreak(dates){
-    var s=0,check=today;
-    for(var i=0;i<dates.length;i++){
-      if(dates[i]===check||dates[i]===yesterday){s++;check=dKey(new Date(new Date(dates[i]).getTime()-864e5));}
-      else if(dates[i]<check) break;
-    }
-    return s;
-  }
-  gymStreak=calcStreak(gymDates);
-  runStreak=calcStreak(runDates);
+  var gymStreak=trainingStreak('gym').current, runStreak=trainingStreak('run').current;
   var overallStreak=S.streak||0;
 
   var html='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center">';
   [{icon:'🔥',label:'Overall',val:overallStreak,col:'var(--or)'},
-   {icon:'🏋️',label:'Gym',val:gymStreak,col:'var(--ye)'},
+   {icon:'🏋️',label:'Gym + Home',val:gymStreak,col:'var(--ye)'},
    {icon:'🏃',label:'Running',val:runStreak,col:'var(--ru)'}].forEach(function(s){
     html+='<div style="background:var(--s2);border:1px solid var(--b1);border-radius:10px;padding:12px 6px">'
       +'<div style="font-size:1.5rem;margin-bottom:4px">'+escapeHtml(s.icon)+'</div>'
@@ -17172,7 +17199,8 @@ function buildWeeklyScorecard(){
   var now=new Date(); now.setHours(0,0,0,0);
   var wkMon=new Date(now); wkMon.setDate(now.getDate()-((now.getDay()||7)-1));
   var wkStr=dKey(wkMon), todayStr=dKey(now);
-  var gymDone=S.history.filter(function(h){return h.date>=wkStr&&h.date<=todayStr&&h.type==='gym';}).length;
+  // Days lifted, at the gym or at home. The target is a number of days, so both on one day is one.
+  var gymDone=new Set(S.history.filter(function(h){return h.date>=wkStr&&h.date<=todayStr&&isResistanceWorkout(h);}).map(function(h){return h.date;})).size;
   var runDone=S.history.filter(function(h){return h.date>=wkStr&&h.date<=todayStr&&h.type==='run';}).length;
   var gymTarget=S.setup&&S.setup.gymDays?S.setup.gymDays.length:3;
   var runTarget=S.setup&&S.setup.runDays?(S.prefs&&S.prefs.runMode===false?0:S.setup.runDays.length):0;
@@ -17184,7 +17212,7 @@ function buildWeeklyScorecard(){
   var runMode=!(S.prefs&&S.prefs.runMode===false);
   var html='<div style="display:grid;grid-template-columns:'+(runMode?'1fr 1fr 1fr':'1fr 1fr')+';gap:8px">';
   var cards=[
-    {label:'Gym Sessions',done:gymDone,target:gymTarget,icon:'🏋️',col:'var(--ye)'},
+    {label:'Gym + Home',done:gymDone,target:gymTarget,icon:'🏋️',col:'var(--ye)'},
     {label:'Nutrition Days',done:nutDays,target:7,icon:'🥗',col:'var(--gr)'}
   ];
   if(runMode) cards.splice(1,0,{label:'Runs',done:runDone,target:runTarget||1,icon:'🏃',col:'var(--ru)'});
@@ -17208,7 +17236,7 @@ function buildWeeklyScorecard(){
   html+='<div style="margin-top:12px;padding:12px;background:var(--s2);border:1px solid var(--b1);border-radius:10px;display:flex;align-items:center;gap:12px">'
     +'<div style="font-family:\'Bebas Neue\',sans-serif;font-size:2.5rem;color:'+scoreCol+';line-height:1;flex-shrink:0">'+score+'</div>'
     +'<div><div style="font-size:12px;font-weight:700;color:#fff">Week Score</div>'
-    +'<div style="font-size:11px;color:var(--mu)">Gym '+gymW+'%'+(runMode?' · Running '+runW+'%':'')+' · Nutrition '+nutW+'%</div></div>'
+    +'<div style="font-size:11px;color:var(--mu)">Gym + Home '+gymW+'%'+(runMode?' · Running '+runW+'%':'')+' · Nutrition '+nutW+'%</div></div>'
   +'</div>';
   el2.innerHTML=html;
 }
@@ -23961,21 +23989,7 @@ function buildRunConsistency(){
   var el2=el('runConsistency'),badge=el('runStreakBadge'); if(!el2) return;
   var runs=S.history.filter(function(h){return h.type==='run';});
 
-  // Compute run streak (consecutive days ending today)
-  var runDates={};
-  runs.forEach(function(r){runDates[r.date]=true;});
-  var streak=0, d=new Date();
-  while(runDates[dKey(d)]){streak++;d.setDate(d.getDate()-1);}
-  var longestStreak=0,cur=0,allDates=Object.keys(runDates).sort();
-  for(var i=0;i<allDates.length;i++){
-    if(i===0){cur=1;}
-    else{
-      var prev=new Date(allDates[i-1]+'T12:00:00'),now2=new Date(allDates[i]+'T12:00:00');
-      var diff=Math.round((now2-prev)/864e5);
-      cur=diff===1?cur+1:1;
-    }
-    if(cur>longestStreak)longestStreak=cur;
-  }
+  var _rs=trainingStreak('run'), streak=_rs.current, longestStreak=_rs.longest;
   if(badge) badge.textContent=streak+' day streak';
 
   // Plan compliance: scheduled run days vs logged runs (last 4 weeks)
@@ -33820,7 +33834,7 @@ function updateNewTodayStats(){
       var dk2=dKey(d2), dtype=getDayType(dk2);
       if(dtype==='gym'||dtype==='run'||dtype==='both'){
         planned++;
-        if(S.history.some(function(h){return h.date===dk2&&(h.type==='gym'||h.type==='run');})) done++;
+        if(S.history.some(function(h){return h.date===dk2&&(isResistanceWorkout(h)||h.type==='run');})) done++;
       }
     }
     wkEl.textContent=done+'/'+planned;

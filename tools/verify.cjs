@@ -3176,6 +3176,81 @@ let server, browser;
       check(S.nutLog[k].breakfast.length===1&&S.nutLog[k].breakfast[0].mi.vitC===12&&!S.nutLog[k].dinner.length,JSON.stringify(S.nutLog[k])); check(!el('mealPlannerModal').classList.contains('show'),'left open');
       applyMealPlan(0,k); check(S.nutLog[k].breakfast.length===1&&S.nutLog[k].dinner.length===1,'whole day');
     });
+    // Streaks and weekly scores. Dates are relative to today, with the week's rest days placed
+    // relative to it too, so the checks give the same result on any day.
+    const ago = n => { const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n); return dKey(d); };
+    const dowAgo = n => new Date(ago(n)+'T12:00:00').getDay();
+    const trained = (n, type='gym') => ({ id: 1000+n*10+type.length, date: ago(n), type, exercises: [], distance: type==='run'?3:0, duration: 30 });
+    // Train every day of the week except the weekdays that fall `restAgo` days ago.
+    const planWeek = (restAgo, extra) => {
+      reset(); S.dayConfig={}; S.prefs.runMode=false; S.setup.runDays=[];
+      S.setup.gymDays=[0,1,2,3,4,5,6].filter(d=>!restAgo.some(n=>dowAgo(n)===d)); Object.assign(S,extra||{}); S.schedLog=[]; noteSchedule();
+    };
+    test('streak: planned rest days neither break nor add to it, on every streak card', () => {
+      planWeek([2,3]);
+      S.history=[0,1,4,5].map(n=>trained(n)); updateStreak();
+      check(S.streak===4&&el('streakRing').textContent==='4','ring '+S.streak);
+      buildStreakDetails(); check(/^4BEST STREAK \(days\)4CURRENT/.test(el('streakDetails').textContent),el('streakDetails').textContent);
+      buildAllTimeStats(); check(/Best streak: 4 training days/.test(el('allTimeStats').textContent),'all-time');
+      buildStreakDisplay(); check(/4OVERALL DAYS.*4GYM \+ HOME DAYS/.test(el('streakDisplay').textContent),el('streakDisplay').textContent);
+      check(_gLongestStreak()===4,'achievement streak');
+      // Today still open: nothing is lost yet.
+      S.history=[1,4,5].map(n=>trained(n)); updateStreak(); check(S.streak===3,'today counted as missed: '+S.streak);
+    });
+    test('streak: a missed planned day still breaks it', () => {
+      planWeek([2]);
+      S.history=[0,1,4,5].map(n=>trained(n)); updateStreak(); // 2 days ago = rest, 3 days ago = missed
+      check(S.streak===2,'missed day ignored: '+S.streak);
+      S.history=[2,3].map(n=>trained(n)); updateStreak(); check(S.streak===0,'missed yesterday: '+S.streak);
+    });
+    test('streak: a day set to Rest in time is planned, one marked Rest afterwards is not', () => {
+      planWeek([]);
+      S.history=[0,1,3,4].map(n=>trained(n)); S.dayConfig[ago(2)]={type:'rest'};
+      check(trainingStreak().current===4,'rest set on the day itself: '+trainingStreak().current);
+      S.dayConfig={}; openDayModal(ago(2)); setDType('rest'); saveDayConfig();
+      check(getDayType(ago(2))==='rest','the calendar must show the edit');
+      check(trainingStreak().current===2,'late rest saved the streak: '+trainingStreak().current);
+      // Today through the same buttons is in time.
+      openDayModal(ago(0)); setDType('rest'); saveDayConfig(); check(plannedDayType(ago(0))==='rest'&&!S.dayConfig[ago(0)].planned,'today');
+    });
+    test('streak: changing the weekly schedule does not re-judge past days', () => {
+      planWeek([2]);
+      S.schedLog=[{from:'',gym:S.setup.gymDays.slice().sort(),run:[]}];
+      S.history=[0,1,3,4].map(n=>trained(n)); check(trainingStreak().current===4,'before');
+      const old=S.setup.gymDays.slice();
+      S.setup.gymDays=[0,1,2,3,4,5,6]; saveS();
+      check(S.schedLog.length===2&&S.schedLog[1].from===ago(0),'change not recorded: '+JSON.stringify(S.schedLog));
+      check(trainingStreak().current===4,'old rest day became a miss');
+      S.setup.gymDays=old; saveS(); check(S.schedLog.length===1,'changing back must leave no entry');
+      // The reverse: a day that was missed stays missed after it leaves the schedule.
+      planWeek([]); S.history=[0,1,3,4].map(n=>trained(n));
+      S.setup.gymDays=[0,1,2,3,4,5,6].filter(d=>d!==dowAgo(2)); saveS();
+      check(trainingStreak().current===2,'missed day excused: '+trainingStreak().current);
+    });
+    test('streak: gym and run streaks each follow their own planned days', () => {
+      planWeek([]); S.prefs.runMode=true; S.setup.gymDays=[dowAgo(0),dowAgo(2)]; S.setup.runDays=[dowAgo(1),dowAgo(3)]; S.schedLog=[]; noteSchedule();
+      S.history=[trained(0,'home'),trained(1,'run'),trained(2),trained(3,'run')];
+      check(trainingStreak('gym').current===2&&trainingStreak('run').current===2&&trainingStreak().current===4,JSON.stringify([trainingStreak('gym'),trainingStreak('run')]));
+      S.history=S.history.filter(h=>h.date!==ago(1)); check(trainingStreak('run').current===0,'missed run ignored');
+    });
+    test('history and saved state survive the streak update; old saves gain only the schedule log', () => {
+      planWeek([2]); S.history=[0,1,3].map(n=>trained(n)).concat(trained(1,'home')); delete S.schedLog;
+      const before=JSON.stringify([S.history,S.dayConfig,S.setup]);
+      migrateState(); updateStreak(); buildGoalsPage(); saveS();
+      check(JSON.stringify([S.history,S.dayConfig,S.setup])===before,'state rewritten');
+      check(S.schedLog.length===1&&S.schedLog[0].from==='','baseline entry');
+      S.schedLog='broken'; noteSchedule(); check(S.schedLog.length===1,'malformed log not repaired');
+    });
+    test('week score counts home workouts, one per day', () => {
+      planWeek([]); S.setup.gymDays=[1,2,3,4]; S.nutLog={};
+      const score=()=>{ buildWeeklyScorecard(); const t=el('weeklyScorecard').textContent; return t.match(/(\d+\/4)GYM \+ HOME.*?(\d+)Week Score/).slice(1).join(' '); };
+      S.history=[trained(0)]; const gym=score(); check(gym==='1/4 14','gym: '+gym);
+      S.history=[trained(0,'home')]; check(score()===gym,'home: '+score());
+      S.history=[trained(0),trained(0,'home')]; check(score()===gym,'same day counted twice: '+score());
+      S.history=[trained(0,'run')]; check(score()==='0/4 0','a run counted as lifting: '+score());
+      S.setup.gymDays=[dowAgo(0)]; S.history=[trained(0,'home')]; buildActiveGoals();
+      check(/1 \/ 1 sessions/.test(el('goalsActiveList').textContent),'Goals weekly schedule');
+    });
     reset(); saveS();
     return results;
   });
