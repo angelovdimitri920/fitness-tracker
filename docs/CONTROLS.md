@@ -51,6 +51,7 @@ longer names used throughout this document: **Gear** → `equipment`, **Run** �
 | AI Exercise Guides key | `saveAnthropicKey()`, `renderAnthropicKeyStatus()` | Stores key in `localStorage['pf_anthropicKey']`; updates live `ANTHROPIC_API_KEY` |
 | Export / Import backup | `exportData()`, `importData()` | JSON full backup / restore (double-confirmed) |
 | CSV exports + report | `exportCSV(kind)`, `printReport()`, `_csvEsc/_csvJoin/_downloadFile` | weights/nutrition/workouts/runs/health CSVs; printable summary |
+| Weekly coach summary (also on Goals, under the scorecard) | `openCoachSummary()`, `buildCoachSummary(today)`, `shareCoachSummary()`, `copyCoachSummary()` | Last 4 Monday–Sunday weeks as editable text to share or copy. Read-only; never reads `S.health`, `S.suppLog` or notes; gaps read as "not logged" |
 | Reset all data | `resetAllData()` | Double-confirmed; clears all `pf_*` keys |
 | NAS (Tailscale) backup | `nasCfgGet/Set()`, `nasReadCfgFromUI()`, `nasMaybeAutoBackup()`, NAS push/test | One-way push to a Synology; creds kept out of the export |
 
