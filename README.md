@@ -256,12 +256,16 @@ markers. **Feature-complete.** Could add: progress photos and a weight-vs-intake
 - **Beverages** — quick logger (water/coffee/tea/soda/juice) with volume-scaled calories/sodium
   and hydration weighting.
 - **Water tracking** — daily water with a goal + 14-day chart.
-- **Micronutrients** — fiber/sugar/sodium and micro breakdown.
+- **Vitamins & minerals** — 20 nutrients totaled from food and ticked supplements, for today or as a
+  7-day average, against age- and sex-based targets. Foods with no vitamin data are named, not counted as zero.
+- **Fiber, sodium and sugar** — daily totals against goals.
 - **Meal plans** (build & apply reusable day-plans), **meal prep** (log portions from batches),
   **recipes** (build + log servings with macro estimation), and **copy yesterday**.
 - **14 diet presets** — High-Protein, Balanced, Keto, Mediterranean, Pescatarian, Vegetarian,
   Vegan, Paleo, DASH, Low-Carb, Carnivore, Flexitarian, Zone, Endurance-Carb — each with a macro
   split, science notes, and priority/avoid foods.
+- **Your own calorie target** — set a fixed daily target from the Food page or Settings, with a
+  warning when it is unsafely low and one tap back to the automatic target.
 - **Adaptive TDEE** — adjusts your calorie target from your actual weight-change trend, not a
   static formula.
 - **Intermittent-fasting timer** and **supplement scan** (flags which logged foods cover your
@@ -358,7 +362,7 @@ The full configuration page (`setupModal`):
 - **🎨 Appearance** — light/dark theme. **🔒 Privacy** — optional **app-lock PIN**.
 - **🤖 AI Exercise Guides** — paste your Anthropic key (stored on-device only) to enable AI guides.
 - **🗄️ Data** — JSON **export/import**, **CSV exports** (weights, nutrition, workouts, runs, health
-  markers), a **printable summary report**, **Reset All Data** (double-confirmed), and **NAS
+  markers), a **printable summary report**, a **weekly coach summary** to copy or share, **Reset All Data** (double-confirmed), and **NAS
   (Tailscale) backup** to a Synology with credentials kept out of the portable export.
 
 *vs other apps:* the depth here — adaptive TDEE, per-gym scheduling, a reminders master switch,

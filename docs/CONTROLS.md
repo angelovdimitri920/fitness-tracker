@@ -51,6 +51,7 @@ longer names used throughout this document: **Gear** â†’ `equipment`, **Run** â†
 | AI Exercise Guides key | `saveAnthropicKey()`, `renderAnthropicKeyStatus()` | Stores key in `localStorage['pf_anthropicKey']`; updates live `ANTHROPIC_API_KEY` |
 | Export / Import backup | `exportData()`, `importData()` | JSON full backup / restore (double-confirmed) |
 | CSV exports + report | `exportCSV(kind)`, `printReport()`, `_csvEsc/_csvJoin/_downloadFile` | weights/nutrition/workouts/runs/health CSVs; printable summary |
+| Weekly coach summary (also on Goals, under the scorecard) | `openCoachSummary()`, `buildCoachSummary(today)`, `shareCoachSummary()`, `copyCoachSummary()` | Last 4 Mondayâ€“Sunday weeks as editable text to share or copy. Read-only; never reads `S.health`, `S.suppLog` or notes; gaps read as "not logged" |
 | Reset all data | `resetAllData()` | Double-confirmed; clears all `pf_*` keys |
 | NAS (Tailscale) backup | `nasCfgGet/Set()`, `nasReadCfgFromUI()`, `nasMaybeAutoBackup()`, NAS push/test | One-way push to a Synology; creds kept out of the export |
 
@@ -150,11 +151,13 @@ longer names used throughout this document: **Gear** â†’ `equipment`, **Run** â†
 |---|---|---|
 | Log/remove food | `addToCart()`, `unifiedAddToCart(Qty)()`, `addRestItemToMeal()`, `removeFood()` | Foods into meals; macro totals |
 | Macro goals/bars | `getMacroGoals()`, `getAdaptiveTDEE()` | Targets + progress bars (zero-goal guarded) |
+| Daily calorie target (also in Settings) | `getCalTarget()` = `getCustomCalTarget()` or `getAutoCalTarget()`; `openCalTargetModal()`, `saveCalTarget()`, `clearCalTarget()`, `calTargetWarning()`, `renderCalTargetRows()` | The one source every screen reads. `S.calTarget` holds the athlete's own number; absent = automatic |
 | Custom foods / search | `saveAndAddCreatedFood()`, `renderMyFoods()`, `renderMyMeals()` | Build + reuse foods/meals |
 | Barcode / Open Food Facts | `fetchOpenFoodFacts()`, `bcRenderProduct()` | Scan/lookup (names escaped) |
 | Beverages | `openBevPicker()`, `confirmBeverage()` | Volume-scaled cals/sodium + hydration |
 | Water | `homeQuickWater()` + page water UI | Daily water + chart |
-| Micronutrients | `renderMicroNutrients()`, `toggleMicroNutrients()` | Fiber/sugar/sodium/micros |
+| Fiber, sodium, sugar | `renderMicroNutrients()`, `toggleMicroNutrients()` | Bars against `S.nutGoals` |
+| Vitamins & minerals | `renderVitaminCard()`, `dayMicros()`, `weekMicros()`, `microRows()`; data in `MICRO_DEFS`, `MICRO_DB` | Food rows carry `mi` {key: amount for that row}; a missing key means unknown, not zero, and `miPart:1` means some ingredients had no data. Copy it with `withMicros(item, src, mult)` anywhere a new food row is built. Ticked supplements add their logged dose (`SUPP_MICRO`) |
 | Meal plans / prep / recipes | `openMealPlanner()`/`saveMealPlan()`/`applyMealPlan()`; `openMealPrepBuilder()`/`saveMealPrep()`/`logMealPrepPortion()`; `openRecipeBuilder()` | Plan, prep, recipes |
 | Copy yesterday | `copyYesterdayMeal()` | Clone a prior day |
 | Diet presets (14) | `DIET_PRESETS`, `MACRO_PRESETS`, diet picker | Macro split + science per diet |

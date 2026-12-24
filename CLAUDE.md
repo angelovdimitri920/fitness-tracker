@@ -1,6 +1,6 @@
 # PF Fitness Tracker — Project Context & Development Notes
 
-> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22**, **December 6**, both **December 7** and the **December 8 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
+> **Current verification:** Read [TRAINING_AUDIT.md](docs/TRAINING_AUDIT.md) before changing training logic — including its **October 11**, **October 31**, **November 22**, **December 6**, both **December 7**, the **December 8** and the **December 22 addenda**, which supersede earlier statements there (started-session snapshots, automatic advanced sets, set maximums, time estimates, equipment groups, the 3-set editing floor, same-machine pairs). Run `npm ci` and `npm test` (Playwright browser required; in a container with a preinstalled Chromium use `CHROMIUM_PATH=/opt/pw-browsers/chromium npm test`). A *live* session (today or later, unsaved) re-plans on split / focus / intensity / gym changes, carrying logged sets by exercise identity; saved and past sessions keep their snapshot. Records and progression must use comparable completed work sets — specialty extras (`spec:true`) never count.
 
 Context for the developer and for any future [Claude Code](https://claude.com/claude-code)
 session working on this repo. The user-facing overview lives in [`README.md`](README.md); this
@@ -183,6 +183,17 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     still `running` from more than `TIMER_STALE_MS` (12 h) ago is treated as abandoned and
     cleared; an expired countdown is only credited if it expired within
     `CARDIO_CREDIT_WINDOW_MS` (2 h), so nothing implausible is ever written to history.
+- **Coach plan import** (Settings → Import Coach Plan). A private `{_type:'pf_plan', v:1}` JSON
+  file with optional `settings`, `supplements`, `days` and `meals` parts. It merges, unlike a
+  backup restore: `PLAN_SETTINGS` is the allowlist, `parsePlanText` checks the file, `applyPlanTo`
+  changes a copy and lists the differences, and `applyPendingPlan` writes through `_commitRestore`.
+  Logged data must stay out of reach. Dates and menus it added are marked (`planDay`,
+  `fromPlan`), so the next import replaces only those. **Never commit a real plan file**: the
+  repository is public.
+- **Streaks** all come from `trainingStreak(kind)`, which judges past days with `plannedDayType(k)`
+  (the plan at the time: `dayConfig[k].planned`, the day's setting, then `S.schedLog`), never
+  `getDayType(k)` (what the day is set to now). Count lifting with `isResistanceWorkout`, so Home
+  counts too. Rules: December 22 addendum in docs/TRAINING_AUDIT.md.
 - **Service worker** (`sw.js`): network-first for the page (always-fresh online), cache-first
   for assets, offline fallback. Bump `CACHE_VERSION` on every deploy so clients force-update.
 

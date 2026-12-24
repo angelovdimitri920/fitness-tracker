@@ -886,6 +886,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
     </div>
     <div style="display:flex;align-items:center;gap:6px">
       <span id="nutAdaptiveBadge" title="Calorie & macro targets calibrated from your logged weight + intake" style="display:none;font-family:DM Mono,monospace;font-size:9px;color:#c4b5fd">🧬 Adaptive</span>
+      <span id="nutCustomCalBadge" style="display:none;font-family:DM Mono,monospace;font-size:9px;color:var(--ye)">✏️ My target</span>
       <span id="nutPresetBadge" style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu)"></span>
     </div>
   </div>
@@ -920,10 +921,18 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <!-- Micronutrients expandable -->
   <div id="nutMicroCard" style="margin-top:8px;display:none">
     <div onclick="toggleMicroNutrients()" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:6px 0;border-top:1px solid var(--b1)">
-      <span style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu);letter-spacing:.06em">MICRONUTRIENTS</span>
+      <span style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu);letter-spacing:.06em">FIBER, SODIUM &amp; SUGAR</span>
       <span id="microToggleArrow" style="font-size:10px;color:var(--mu)">▼</span>
     </div>
     <div id="nutMicroBars" style="display:none"></div>
+  </div>
+  <!-- Vitamins & minerals expandable — renderVitaminCard() -->
+  <div id="nutVitCard" style="margin-top:4px">
+    <button type="button" id="nutVitToggle" onclick="toggleVitamins()" aria-expanded="false" aria-controls="nutVitBody" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:10px 0;background:none;border:0;border-top:1px solid var(--b1);text-align:left">
+      <span style="font-family:DM Mono,monospace;font-size:9px;color:var(--mu);letter-spacing:.06em">VITAMINS &amp; MINERALS</span>
+      <span style="font-family:DM Mono,monospace;font-size:10px;color:var(--mu)"><span id="nutVitSummary"></span> <span id="nutVitArrow">▼</span></span>
+    </button>
+    <div id="nutVitBody" style="display:none"></div>
   </div>
 </div>
 
@@ -933,6 +942,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
     <div class="slbl" style="margin:0">⚡ Your Calorie Budget</div>
     <button onclick="openCalBudgetModal()" style="font-size:9px;padding:3px 8px;border-radius:6px;background:rgba(245,196,0,.1);border:1px solid rgba(245,196,0,.25);color:var(--ye);cursor:pointer">ℹ How it's calculated</button>
   </div>
+  <div class="cal-target-row"></div>
   <div id="tdeeBreakdownContent"></div>
   <div id="tdeeDetailPanel" style="display:none"></div>
 </div>
@@ -1569,6 +1579,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 <div class="card">
   <div class="slbl" style="margin-bottom:8px">📊 This Week's Scorecard</div>
   <div id="weeklyScorecard"></div>
+  <button class="btn btn-g bfw" style="margin-top:10px" onclick="openCoachSummary()">&#128203; Weekly Coach Summary</button>
 </div>
 
 </div><!-- end page-goals -->
@@ -1626,7 +1637,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 </div>
 
 <div class="slbl" style="margin-top:10px">🔥 Activity Level</div>
-<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">Used to calculate your daily calorie target (TDEE). Affects the Nutrition page calorie goal.</div>
+<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">Used to calculate your maintenance calories (TDEE) and, unless you set your own, your daily calorie target.</div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px" id="activityLevelGroup">
   <button onclick="setActivityLevel('sedentary',this)" id="alBtn-sedentary" style="padding:12px 8px;border-radius:10px;border:2px solid var(--b2);background:var(--s2);text-align:center;cursor:pointer;transition:all .2s">
     <div style="font-size:22px;margin-bottom:4px">🛋️</div>
@@ -1653,6 +1664,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <div id="tdeePreview" style="flex:1;font-size:11px;color:var(--ye);font-family:DM Mono,monospace;padding:6px 10px;background:rgba(245,196,0,.06);border-radius:7px;margin-bottom:2px;display:none"></div>
   <button id="tdeeInfoBtn" onclick="openModal('tdeeInfoModal')" style="display:none;width:30px;height:30px;border-radius:8px;border:1px solid rgba(245,196,0,.3);background:rgba(245,196,0,.08);color:var(--ye);font-size:14px;cursor:pointer;flex-shrink:0;margin-bottom:2px">?</button>
 </div>
+<div class="cal-target-row"></div>
 
 <div class="slbl" style="margin-top:10px">⚡ Default Intensity</div>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">Applied to new gym sessions. You can still change it per session.</div>
@@ -1724,6 +1736,8 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <button class="btn bsm" style="flex:1;background:rgba(148,163,184,.12);border-color:var(--b2);color:#94a3b8" onclick="importFromText()">&#128203; Paste Backup</button>
 </div>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:10px">Export = download full backup JSON. Import = restore from backup file.</div>
+<button class="btn bsm bfw" style="background:rgba(245,196,0,.12);border-color:rgba(245,196,0,.35);color:var(--ye);margin-bottom:6px" onclick="openPlanImport()">&#128203; Import Coach Plan</button>
+<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:10px;line-height:1.5">Adds targets, schedule and menus from a plan file. Unlike a backup, it never touches your logged workouts, food or weight.</div>
 
 <div class="slbl">&#128202; Export &amp; Reports</div>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px;line-height:1.5">Spreadsheet-friendly CSVs and a printable summary &mdash; for a coach, doctor, or your own records.</div>
@@ -1734,6 +1748,8 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <button class="btn bsm" style="background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.35);color:#34d399" onclick="exportCSV('runs')">&#127939; Runs CSV</button>
   <button class="btn bsm" style="grid-column:1/-1;background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.35);color:#34d399" onclick="exportCSV('health')">&#10084;&#65039; Health Markers CSV</button>
 </div>
+<button class="btn bsm bfw" style="background:rgba(245,196,0,.12);border-color:rgba(245,196,0,.35);color:var(--ye);margin-bottom:6px" onclick="openCoachSummary()">&#128203; Weekly Coach Summary</button>
+<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">The last 4 weeks as short text to copy or share. Leaves out labs, blood pressure and medication.</div>
 <button class="btn bsm bfw" style="background:rgba(245,196,0,.12);border-color:rgba(245,196,0,.35);color:var(--ye);margin-bottom:6px" onclick="printReport()">&#128424;&#65039; Printable Summary Report</button>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px">The report opens your device's print dialog &mdash; choose &ldquo;Save as PDF&rdquo; to share or archive.</div>
 
@@ -1926,7 +1942,7 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   </div>
   <div style="background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);border-radius:10px;padding:14px">
     <div style="font-size:10px;color:var(--gr);letter-spacing:1.5px;font-family:DM Mono,monospace;margin-bottom:8px">⚖️ HOW TO USE TDEE</div>
-    <div style="font-size:12px;color:#ccc;line-height:1.6">• <strong>Eat at TDEE</strong> → maintain current weight<br>• <strong>Eat 300–500 cal below TDEE</strong> → lose ~0.5–1 lb/week<br>• <strong>Eat 200–400 cal above TDEE</strong> → lean muscle gain<br>• Your Nutrition page calorie budget is set to your TDEE automatically</div>
+    <div style="font-size:12px;color:#ccc;line-height:1.6">• <strong>Eat at TDEE</strong> → maintain current weight<br>• <strong>Eat 300–500 cal below TDEE</strong> → lose ~0.5–1 lb/week<br>• <strong>Eat 200–400 cal above TDEE</strong> → lean muscle gain<br>• Your calorie target is set from your TDEE automatically (up to 500 below it while you are above your goal weight), unless you set your own</div>
   </div>
   <div style="background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);border-radius:10px;padding:14px">
     <div style="font-size:10px;color:#818cf8;letter-spacing:1.5px;font-family:DM Mono,monospace;margin-bottom:8px">🥩 PROTEIN TARGET</div>
@@ -2169,6 +2185,24 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 <div class="mo" id="tipsModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('tipsModal')">✕</button><div class="mt">✨ AI COACHING TIPS</div><div id="tipsContent" style="font-size:12px;color:#ccc;line-height:1.7"></div></div></div>
 <div class="mo" id="histModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('histModal')">✕</button><div class="mt" id="histMT">SESSION</div><div id="histMC"></div><button class="btn btn-d bsm mt16" onclick="deleteHist()">🗑️ Delete</button></div></div>
 <div class="mo" id="metaInfoModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('metaInfoModal')">✕</button><div class="mt" id="metaModalTitle" style="font-size:1rem;line-height:1.3"></div><div id="metaModalBody" style="font-size:12px;color:#ccc;line-height:1.7;margin-top:12px"></div></div></div>
+<div class="mo" id="planImportModal"><div class="md" style="max-height:92vh;overflow-y:auto"><div class="mh"></div><button class="mc" onclick="closeModal('planImportModal')">✕</button><div class="mt">📋 IMPORT COACH PLAN</div>
+<div id="planImportLast" style="font-size:11px;color:var(--mu);line-height:1.6;margin-bottom:10px"></div>
+<div id="planImportPick">
+<button class="btn btn-p bfw" onclick="pickPlanFile()">Choose plan file</button>
+<label for="planImportText" style="margin-top:12px">Or paste the plan here</label><textarea id="planImportText" rows="4" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+<button class="btn bfw mt12" style="background:var(--s3);border-color:var(--b2);color:#ccc" onclick="previewPlanText(el('planImportText').value)">Check pasted plan</button>
+</div>
+<div id="planImportError" role="alert" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.35);color:var(--or);font-size:12px;line-height:1.5"></div>
+<div id="planImportPreview" style="display:none"></div>
+</div></div>
+<div class="mo" id="calTargetModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('calTargetModal')">✕</button><div class="mt">✏️ DAILY CALORIE TARGET</div>
+<div id="calTargetAuto" style="font-size:11px;color:var(--mu);line-height:1.6;margin-bottom:10px"></div>
+<label for="calTargetInp">Your target (cal/day)</label><input type="number" inputmode="numeric" id="calTargetInp" min="800" max="6000" step="10" oninput="updateCalTargetWarning()">
+<div id="calTargetWarn" role="alert" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.35);color:var(--or);font-size:12px;line-height:1.5"></div>
+<div style="font-size:11px;color:var(--mu);line-height:1.6;margin-top:10px">Your target stays fixed until you change it, even as your weight changes. Your macro goals follow it, and calories from logged workouts are still added on top for the day.</div>
+<button class="btn btn-p bfw mt12" id="calTargetSaveBtn" onclick="saveCalTarget()">Save target</button>
+<button class="btn bfw mt12" id="calTargetAutoBtn" onclick="clearCalTarget()" style="background:var(--s3);border-color:var(--b2);color:#ccc">Use the automatic target</button>
+</div></div>
 <div class="mo" id="calBudgetModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('calBudgetModal')">✕</button><div class="mt">⚡ HOW YOUR CALORIE BUDGET WORKS</div><div id="calBudgetModalBody" style="font-size:12px;color:#ccc;line-height:1.7;margin-top:12px"></div></div></div>
 <div class="mo" id="customProteinModal"><div class="md">
 <div class="mh"></div><button class="mc" onclick="closeModal('customProteinModal')">✕</button>
@@ -5338,7 +5372,7 @@ function loadS(){try{var s=localStorage.getItem(SK);return s?JSON.parse(s):null;
 // True while a restore candidate is migrated and checked: nothing may be written or
 // published to the live catalogues until the candidate is accepted.
 var _restoreDryRun=false;
-function saveS(){if(_restoreDryRun)return true;try{localStorage.setItem(SK,JSON.stringify(S));}catch(e){console.warn('saveS: localStorage write failed (quota exceeded?)',e);showToast('⚠️ Could not save — storage full. Export a backup!');return false;}try{if(typeof _autoSplitCache!=='undefined')_autoSplitCache={};}catch(e){}try{if(typeof nasMaybeAutoBackup==='function')nasMaybeAutoBackup();}catch(e){}return true;}
+function saveS(){if(_restoreDryRun)return true;try{noteSchedule();}catch(e){}try{localStorage.setItem(SK,JSON.stringify(S));}catch(e){console.warn('saveS: localStorage write failed (quota exceeded?)',e);showToast('⚠️ Could not save — storage full. Export a backup!');return false;}try{if(typeof _autoSplitCache!=='undefined')_autoSplitCache={};}catch(e){}try{if(typeof nasMaybeAutoBackup==='function')nasMaybeAutoBackup();}catch(e){}return true;}
 
 // ── Shared time/format helpers (extracted from duplicate local functions) ──
 // fmtRunTime: formats fractional minutes → "1h 30m 45s" or "30m 45s"
@@ -5554,6 +5588,7 @@ if(!S.strength.tricepcd)S.strength.tricepcd=50;
 if(!S.strength.pullups)S.strength.pullups=5;
 if(!S.strength.dips)S.strength.dips=8;
 if(!S.dayConfig)S.dayConfig={};
+try{noteSchedule();}catch(e){}
 if(!S.measurements)S.measurements=[];
 if(!S.nutLog)S.nutLog={};
 if(!S.recipes)S.recipes=[];
@@ -5809,6 +5844,65 @@ function autoSplitFor(k){
 }
 function getEffTpl(k){var gym=S.sessions[k]&&S.sessions[k].gym;if(gym&&gym.split&&sessionHasActivity(gym)&&!isLiveSession(k,'gym'))return gym.split;var _lg=loggedGymSplits()[k];if(_lg)return _lg;var c=S.dayConfig[k];if(c&&c.split&&c.split!=='auto')return c.split;if(S.prefs&&S.prefs.autoRotateSplits)return autoSplitFor(k);var d=new Date(k+'T12:00:00'),dow=d.getDay();return S.daySched[dow]||'upper';}
 function getDayType(k){var c=S.dayConfig[k];if(c&&c.type){var _ct=c.type;if((S.prefs&&S.prefs.runMode===false)&&(_ct==='run'))return'rest';if((S.prefs&&S.prefs.runMode===false)&&(_ct==='both'))return'gym';return _ct;}var d=new Date(k+'T12:00:00'),dow=d.getDay(),isG=S.setup.gymDays.includes(dow),isR=S.setup.runDays.includes(dow)&&(S.prefs?S.prefs.runMode!==false:true);if(isG&&isR)return'both';if(isG)return'gym';if(isR)return'run';return'rest';}
+// ── What a past day was planned to be (streaks) ──
+// The weekly schedule holds no dates, so S.schedLog keeps one entry per change
+// ({from, gym, run}). Changing the schedule then never re-judges days already gone by. The first
+// entry (from '') also covers everything before the log existed. Called on load and every save.
+function noteSchedule(){
+  var days=function(a){return (Array.isArray(a)?a:[]).filter(function(d,i,l){return Number.isInteger(d)&&l.indexOf(d)===i;}).sort();};
+  var runOn=!(S.prefs&&S.prefs.runMode===false), today=dKey(new Date());
+  var now={from:today,gym:days(S.setup.gymDays),run:runOn?days(S.setup.runDays):[]};
+  var same=function(a,b){return a.gym.join()===b.gym.join()&&a.run.join()===b.run.join();};
+  var log=(Array.isArray(S.schedLog)?S.schedLog:[]).filter(function(e){return e&&typeof e.from==='string'&&Array.isArray(e.gym)&&Array.isArray(e.run);});
+  if(!log.length) log=[Object.assign(now,{from:''})];
+  else if(!same(log[log.length-1],now)){
+    // Several changes on one day leave one entry; changing back leaves none.
+    if(log[log.length-1].from===today) log.pop();
+    if(!log.length||!same(log[log.length-1],now)) log.push(now);
+  }
+  S.schedLog=log;
+}
+// 'gym' | 'run' | 'both' | 'rest' as planned at the time: the day's own setting first, else the
+// weekly schedule in force on that date. getDayType is what the day is set to NOW.
+function plannedDayType(k){
+  var c=S.dayConfig&&S.dayConfig[k], t=c&&(c.planned||c.type);
+  if(t&&t!=='auto') return (S.prefs&&S.prefs.runMode===false)?(t==='run'?'rest':t==='both'?'gym':t):t;
+  var log=S.schedLog||[], e=null;
+  for(var i=log.length-1;i>=0&&!e;i--) if(log[i].from<=k) e=log[i];
+  if(!e) return getDayType(k);
+  var dow=new Date(k+'T12:00:00').getDay(), g=e.gym.indexOf(dow)>=0, r=e.run.indexOf(dow)>=0;
+  return g&&r?'both':g?'gym':r?'run':'rest';
+}
+// Before a past day's type is edited, keep what it was planned as: marking a missed day as Rest
+// afterwards does not make it a planned rest day.
+function keepPlannedType(k){
+  if(k>=dKey(new Date())||(S.dayConfig[k]&&S.dayConfig[k].planned)) return;
+  var t=plannedDayType(k);
+  if(!S.dayConfig[k]) S.dayConfig[k]={};
+  S.dayConfig[k].planned=t;
+}
+// Training days in a row with no missed planned day between them. A planned rest day neither
+// breaks nor adds to the streak, and today only counts once trained. `kind`: 'gym' (gym or home
+// lifting) or 'run' looks at that training only; omitted = any training.
+function trainingStreak(kind){
+  var today=dKey(new Date()), done={};
+  (S.history||[]).forEach(function(h){
+    if(!h||!/^\d{4}-\d\d-\d\d$/.test(h.date)||h.date>today) return;
+    if(kind==='gym'?isResistanceWorkout(h):kind==='run'?h.type==='run':true) done[h.date]=true;
+  });
+  var out={current:0,longest:0,start:'',end:''}, first=Object.keys(done).sort()[0], start='';
+  if(!first) return out;
+  for(var d=new Date(first+'T12:00:00'),k=first;k<=today;d.setDate(d.getDate()+1),k=dKey(d)){
+    if(done[k]){
+      if(!out.current++) start=k;
+      if(out.current>out.longest){ out.longest=out.current; out.start=start; out.end=k; }
+    }else if(k!==today&&out.current){
+      var t=plannedDayType(k);
+      if(kind?(t===kind||t==='both'):t!=='rest') out.current=0;
+    }
+  }
+  return out;
+}
 var vDate=new Date(),cMode='gym',timerInt=null,timerSecs=0,ciMood=0,ciSleep='',editDK=null,mDayType='rest',mDaySplit='auto',_originalDtype='rest';
 function dKey(d){
   // Use LOCAL date to avoid UTC offset shifting the date key
@@ -6014,7 +6108,7 @@ setInterval(_checkDayRollover,60000);
 var _isFirstTime=!S.profile.name&&!S.history.length;
 if(_isFirstTime){setTimeout(function(){showFirstTimeWelcome();},600);}
 },1800);});
-function updateStreak(){var tk=dKey(new Date()),yk=dKey(new Date(Date.now()-864e5)),dates=[],i;S.history.forEach(function(h){if(dates.indexOf(h.date)<0)dates.push(h.date);});dates.sort().reverse();var st=0,ch=tk;for(i=0;i<dates.length;i++){var d=dates[i];if(d===ch||d===yk){st++;ch=dKey(new Date(new Date(d+'T12:00:00').getTime()-864e5));}else if(d<ch)break;}S.streak=st;el('streakRing').textContent=st;}
+function updateStreak(){S.streak=trainingStreak().current;el('streakRing').textContent=S.streak;}
 function changeDate(delta){vDate.setDate(vDate.getDate()+delta);var diff=Math.round((vDate-new Date())/864e5);if(diff>90||diff<-365){vDate.setDate(vDate.getDate()-delta);return;}updateDateDisplay();buildWeekStrip();buildTodayWorkout();}
 function goToToday(){vDate=new Date();updateDateDisplay();buildWeekStrip();buildTodayWorkout();}
 
@@ -6219,14 +6313,13 @@ function buildHomePage(){
     // ── Today's fuel ──
     var log=S.nutLog&&S.nutLog[todayK], calsT=0, proT=0;
     ['breakfast','lunch','dinner','snacks'].forEach(function(m){((log&&log[m])||[]).forEach(function(f){calsT+=f.cal||0;proT+=f.pro||0;});});
-    var calGoal=getEffectiveTDEE(), gw=WEIGHT_GOAL(), cw=(S.weights&&S.weights.length)?S.weights[S.weights.length-1].w:230;
-    if(cw>gw) calGoal=Math.max(calGoal-500,Math.round(calGoal*0.8)); calGoal=Math.max(1400,calGoal);
+    var calGoal=getCalTarget();
     var proGoal=getMacroGoals(calGoal).pro;
     var waterMl=((log&&log.waterLog)||[]).reduce(function(a,e){return a+(e.ml||0)*(e.hydrationRatio!=null?e.hydrationRatio:1);},0);
     var waterGoalOz=getWaterGoalOz();
     function _bar(lbl,val,goal,col,unit){ var pct=goal?Math.min(100,Math.round(val/goal*100)):0; return '<div style="margin-bottom:7px"><div class="fbet" style="font-size:10px;color:var(--mu);margin-bottom:3px"><span>'+lbl+'</span><span>'+Math.round(val)+' / '+goal+unit+'</span></div><div style="height:5px;background:var(--b2);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+col+';transition:width .4s"></div></div></div>'; }
     var _a=getAdaptiveTDEE();
-    var adaptNote=(_a&&_a.ready&&S.prefs&&S.prefs.adaptiveTDEE)?'<div style="font-size:10px;color:#c4b5fd;font-family:DM Mono,monospace;margin-top:2px">🧬 Adaptive target in use</div>':'';
+    var adaptNote=getCustomCalTarget()?'<div style="font-size:10px;color:var(--ye);font-family:DM Mono,monospace;margin-top:2px">✏️ Your own calorie target</div>':(_a&&_a.ready&&S.prefs&&S.prefs.adaptiveTDEE)?'<div style="font-size:10px;color:#c4b5fd;font-family:DM Mono,monospace;margin-top:2px">🧬 Adaptive target in use</div>':'';
     cards.push(_homeCard('nutrition',
       '<div class="slbl" style="margin-bottom:8px">🥗 Today\'s Fuel</div>'+
       _bar('Calories',calsT,calGoal,'var(--ye)',' cal')+
@@ -8987,6 +9080,7 @@ function bcRenderProduct(p, code){
   _bcProduct={ n:(p.product_name||'Unknown product')+(p.brands?' ('+p.brands.split(',')[0]+')':''),
     cal:cal, pro:g('proteins'), carb:g('carbohydrates'), fat:g('fat'), fiber:g('fiber'), sugar:g('sugars'),
     sodium:Math.round(((n['sodium'+suffix]!=null?n['sodium'+suffix]:n['sodium_100g'])||0)*1000),
+    mi: offMicros(n,suffix),
     basis: perServ?('per serving'+(p.serving_size?' ('+p.serving_size+')':'')):'per 100 g' };
   el('bcResult').innerHTML='<div style="background:var(--s2);border:1px solid var(--b1);border-radius:10px;padding:12px">'+
     '<div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:2px">'+escapeHtml(_bcProduct.n)+'</div>'+
@@ -9006,7 +9100,7 @@ function bcLog(){
   var k=dKey(new Date());
   if(!S.nutLog) S.nutLog={};
   if(!S.nutLog[k]) S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
-  S.nutLog[k][meal].push({n:_bcProduct.n,cal:Math.round(_bcProduct.cal*mult),pro:Math.round(_bcProduct.pro*mult),carb:Math.round(_bcProduct.carb*mult),fat:Math.round(_bcProduct.fat*mult),fiber:Math.round(_bcProduct.fiber*mult),sodium:Math.round(_bcProduct.sodium*mult),sugar:Math.round(_bcProduct.sugar*mult),srv:mult+'×',timing:'other'});
+  S.nutLog[k][meal].push(withMicros({n:_bcProduct.n,cal:Math.round(_bcProduct.cal*mult),pro:Math.round(_bcProduct.pro*mult),carb:Math.round(_bcProduct.carb*mult),fat:Math.round(_bcProduct.fat*mult),fiber:Math.round(_bcProduct.fiber*mult),sodium:Math.round(_bcProduct.sodium*mult),sugar:Math.round(_bcProduct.sugar*mult),srv:mult+'×',timing:'other'},_bcProduct,mult));
   saveS(); bcClose(); buildNutritionPage();
   showToast('✓ '+_bcProduct.n+' logged');
 }
@@ -10875,7 +10969,7 @@ function updatePlanWeekSummary() {
     var dtype = getDayType(k);
     if (dtype === 'gym' || dtype === 'both') planned++;
     if (dtype === 'run' || dtype === 'both') planned++;
-    var gDone = S.history.some(function(h){ return h.date===k && h.type==='gym'; });
+    var gDone = S.history.some(function(h){ return h.date===k && isResistanceWorkout(h); });
     var rDone = S.history.some(function(h){ return h.date===k && h.type==='run'; });
     if (gDone) completed++;
     if (rDone) completed++;
@@ -10984,6 +11078,72 @@ function getEffectiveTDEE(){
     if(a && a.ready) return a.tdee;
   }
   return getTDEE();
+}
+
+// ── Daily calorie target — the ONE place every screen reads it from ──
+// S.calTarget is the athlete's own number (absent = automatic). Automatic is maintenance, less
+// up to 500 cal while above goal weight, never below 1400. Workout calories are added on top of
+// either one by the Food page.
+var CAL_TARGET_MIN=800, CAL_TARGET_MAX=6000;
+function getCustomCalTarget(){
+  var v=S.calTarget;
+  return (typeof v==='number'&&v>=CAL_TARGET_MIN&&v<=CAL_TARGET_MAX)?Math.round(v):null;
+}
+function getAutoCalTarget(){
+  var goal=getEffectiveTDEE();
+  var wt=(S.weights&&S.weights.length)?S.weights[S.weights.length-1].w:230;
+  if(wt>WEIGHT_GOAL()) goal=Math.max(goal-500,Math.round(goal*0.8));
+  return Math.max(1400,goal);
+}
+function getCalTarget(){ return getCustomCalTarget()||getAutoCalTarget(); }
+// Why a target is unsafely low, or '' when it isn't. 1,500 (men) / 1,200 (women) is the usual
+// lower end for unsupervised dieting; 1,000 below maintenance is about 2 lb a week.
+function calTargetWarning(cal){
+  var female=(S.profile&&S.profile.gender)==='female', floor=female?1200:1500, gap=getEffectiveTDEE()-cal;
+  var why=[];
+  if(cal<floor) why.push('It is under '+floor+' cal, the usual minimum for '+(female?'women':'men')+' without medical supervision.');
+  if(gap>1000) why.push('It is '+gap+' cal below your estimated maintenance. More than 1000 below risks losing muscle and strength.');
+  return why.length?why.join(' ')+' Check with your doctor before eating this little.':'';
+}
+function openCalTargetModal(){
+  var inp=el('calTargetInp'); if(!inp) return;
+  var own=getCustomCalTarget();
+  inp.value=own||'';
+  inp.placeholder='e.g. '+getAutoCalTarget();
+  el('calTargetAuto').textContent='Automatic target: '+getAutoCalTarget()+' cal/day · Estimated maintenance: '+getEffectiveTDEE()+' cal/day';
+  el('calTargetAutoBtn').style.display=own?'':'none';
+  updateCalTargetWarning();
+  openModal('calTargetModal');
+}
+function _readCalTargetInput(){
+  var n=Number(el('calTargetInp').value);
+  return (n>=CAL_TARGET_MIN&&n<=CAL_TARGET_MAX)?Math.round(n):null;
+}
+function updateCalTargetWarning(){
+  var cal=_readCalTargetInput(), msg=cal?calTargetWarning(cal):'', box=el('calTargetWarn');
+  box.textContent=msg?'⚠️ '+msg:''; box.style.display=msg?'block':'none';
+  el('calTargetSaveBtn').textContent=msg?'Save this low target anyway':'Save target';
+}
+function saveCalTarget(){
+  var cal=_readCalTargetInput();
+  if(!cal){ showToast('Enter a target from '+CAL_TARGET_MIN+' to '+CAL_TARGET_MAX+' cal'); return; }
+  S.calTarget=cal; _calTargetChanged('Calorie target set to '+cal);
+}
+function clearCalTarget(){ delete S.calTarget; _calTargetChanged('Back to the automatic target: '+getCalTarget()+' cal'); }
+function _calTargetChanged(msg){
+  saveS(); closeModal('calTargetModal');
+  [buildHomePage,buildNutritionPage,buildBodyPage,updateProgress,renderCalTargetRows].forEach(function(fn){ try{fn();}catch(e){console.warn('calorie target repaint:',e);} });
+  showToast(msg);
+}
+// The "target + change" row, on the Food page's budget card and in Settings.
+function renderCalTargetRows(){
+  var own=getCustomCalTarget(), low=own?calTargetWarning(own):'';
+  document.querySelectorAll('.cal-target-row').forEach(function(row){
+    row.innerHTML='<div class="fbet" style="gap:8px;background:var(--s3);border-radius:8px;padding:8px 10px;margin:8px 0">'+
+      '<div style="font-size:11px;color:var(--mu);line-height:1.5">Daily target: <strong style="color:#fff">'+getCalTarget()+' cal</strong> · '+(own?'✏️ set by you':'automatic')+'</div>'+
+      '<button onclick="openCalTargetModal()" style="flex-shrink:0;font-size:11px;padding:8px 12px;border-radius:8px;background:rgba(245,196,0,.1);border:1px solid rgba(245,196,0,.25);color:var(--ye);cursor:pointer">'+(own?'Change':'Set my own')+'</button></div>'+
+      (low?'<div style="font-size:11px;color:var(--or);line-height:1.5;margin-bottom:8px">⚠️ '+escapeHtml(low)+'</div>':'');
+  });
 }
 
 // Protein goal: 0.85g per lb bodyweight (middle of 0.7-1.0 range)
@@ -11237,6 +11397,7 @@ function setDType(t){
   // Immediately persist so closing the modal without "Save Day" doesn't lose the change
   if(editDK){
     if(!S.dayConfig[editDK])S.dayConfig[editDK]={};
+    keepPlannedType(editDK);
     S.dayConfig[editDK].type=mDayType;
     _originalDtype=mDayType;
     saveS();
@@ -11256,7 +11417,7 @@ function buildSplitGrid(){
 }
 function setSplit(s){mDaySplit=s;buildSplitGrid();buildDayPreview();}
 function buildDayPreview(){var p=el('dayPreviewArea');if(!p)return;if(mDayType==='rest'){p.innerHTML='<div style="text-align:center;color:var(--mu);font-size:13px;padding:10px 0">😴 Rest day</div>';return;}var h='';if(mDayType==='run'||mDayType==='both')h+='<div class="csm" style="margin-bottom:7px"><div style="font-size:11px;color:var(--ru);font-family:\'DM Mono\',monospace">🏃 Run session per marathon plan</div></div>';if(mDayType==='gym'||mDayType==='both'){var _lgS=loggedGymSplits()[editDK];var tplKey=_lgS||(mDaySplit==='auto'?getEffTpl(editDK):mDaySplit),tpl=WTPL[tplKey];if(tpl){h+='<div class="csm"><div style="font-size:12px;font-weight:600;margin-bottom:5px">🏋️ '+escapeHtml(tpl.focus)+(_lgS?' <span style="font-size:9px;color:var(--gr)">✓ trained</span>':(mDaySplit==='auto'&&S.prefs&&S.prefs.autoRotateSplits?' <span style="font-size:9px;color:#a78bfa">🔄 auto</span>':''))+'</div>'+tpl.exercises.slice(0,4).map(function(e){return'<div style="font-size:11px;color:var(--mu);margin:2px 0">• '+escapeHtml(e.n)+'</div>';}).join('');if(tpl.exercises.length>4)h+='<div style="font-size:10px;color:var(--mu);margin-top:2px">+'+( tpl.exercises.length-4)+' more</div>';h+='<div style="font-size:10px;color:var(--bl);margin-top:4px">📍 '+escapeHtml(tpl.cardio[0].n)+' ('+escapeHtml(tpl.cardio[0].dur)+'m)</div></div>';}}p.innerHTML=h;}
-function saveDayConfig(){if(!editDK)return;if(!S.dayConfig[editDK])S.dayConfig[editDK]={};S.dayConfig[editDK].type=mDayType;S.dayConfig[editDK].split=mDaySplit;var _dniSave=el('dayNoteInput');if(_dniSave)S.dayConfig[editDK].note=_dniSave.value.trim();saveS();closeModal('dayModal');buildPlanCalendar();buildWeekStrip();buildTodayWorkout();showToast('✅ Day saved');}
+function saveDayConfig(){if(!editDK)return;if(!S.dayConfig[editDK])S.dayConfig[editDK]={};keepPlannedType(editDK);S.dayConfig[editDK].type=mDayType;S.dayConfig[editDK].split=mDaySplit;var _dniSave=el('dayNoteInput');if(_dniSave)S.dayConfig[editDK].note=_dniSave.value.trim();saveS();closeModal('dayModal');buildPlanCalendar();buildWeekStrip();buildTodayWorkout();showToast('✅ Day saved');}
 
 // ── Weekly Schedule Editor ────────────────────────────────────
 var _schedEdit = {}; // {dow: {type, split}} staging area
@@ -11546,8 +11707,8 @@ function openMetaModal(key){
   var fatLbs=bfPct?Math.round(wt*bfPct/100):null;
   var bmi=(wtKg/((htCm/100)*(htCm/100))).toFixed(1);
   var bmiCat=bmi<18.5?'Underweight':bmi<25?'Normal':bmi<30?'Overweight':'Obese';
-  var cals=S.calTarget||tdee;
-  var deficit=tdee-cals;
+  var maint=getEffectiveTDEE(), cals=getCalTarget();
+  var deficit=maint-cals;
   var proGoal=Math.round(wt*0.85);
   var waterOz=getWaterGoalOz();
   var fiberGoal=gender==='female'?25:38;
@@ -11567,7 +11728,7 @@ function openMetaModal(key){
     water:{title:'Daily Water Goal',val:waterOz+'oz / '+(waterOz*0.0296).toFixed(1)+'L',color:'var(--cy)',body:'<p>Water is involved in literally every metabolic process in your body — digesting food, transporting nutrients, regulating temperature, and flushing waste products.</p><p>Your goal of <strong>'+waterOz+'oz</strong> is the standard fitness formula: drink half your bodyweight in ounces. For athletes, some coaches recommend up to 1oz per pound.</p><p><strong>Dehydration effects you\'ll actually feel:</strong> Just 2% dehydration reduces strength output by 10-20% and mental clarity noticeably drops. Endurance performance tanks before you even feel thirsty.</p><p><strong>Pro tip:</strong> Add ~16oz for every 45 min of intense exercise. Hot weather or running adds even more. Coffee and tea count toward hydration — alcohol does not.</p>'},
     lbm:{title:'Lean Body Mass (LBM)',val:lbm?lbmD+' '+_wuMeta+' ('+fatLbsD+' '+_wuMeta+' fat)':'Log BF% to calculate',color:'var(--gr)',body:'<p>Lean Body Mass is everything in your body that isn\'t fat — muscle, bone, water, organs, connective tissue. It\'s often considered the more meaningful number than total weight.</p>'+(lbm?'<p>You currently have an estimated <strong>'+lbmD+' '+_wuMeta+' of lean mass</strong> and <strong>'+fatLbsD+' '+_wuMeta+' of fat</strong> ('+bfPct+'% body fat).</p>':'<p>To calculate your LBM, log your body fat percentage in the Body Measurements section above. Without it, we can\'t accurately separate fat from lean mass.</p>')+'<p><strong>Why it matters more than scale weight:</strong> If you\'re gaining muscle and losing fat simultaneously (body recomposition), the scale might not move — but your LBM is going up. Tracking LBM over time shows real progress that scale weight misses.</p><p>Aim to preserve or increase LBM while in a caloric deficit by hitting your protein goals and continuing to strength train.</p>'},
     bmi:{title:'Body Mass Index (BMI)',val:'BMI '+bmi+' — '+bmiCat,color:bmi<25?'var(--gr)':bmi<30?'var(--ye)':'#ef4444',body:'<p>BMI is a simple ratio of weight to height-squared, often used in medical settings to categorize body composition at a population level.</p><p>Your BMI of <strong>'+bmi+'</strong> falls in the <strong>'+bmiCat+'</strong> category.</p><table style="font-size:11px;width:100%;border-collapse:collapse;margin:8px 0"><tr style="color:var(--mu)"><td>Under 18.5</td><td>Underweight</td></tr><tr style="color:var(--gr)"><td>18.5–24.9</td><td>Normal weight</td></tr><tr style="color:var(--ye)"><td>25–29.9</td><td>Overweight</td></tr><tr style="color:#ef4444"><td>30+</td><td>Obese</td></tr></table><p><strong>Important limitation:</strong> BMI doesn\'t distinguish between fat and muscle. A muscular athlete can have a high BMI and be perfectly healthy. Use it as a rough reference, not a definitive measure. Waist circumference and body fat % are more useful for athletes.</p>'},
-    deficit:{title:'Caloric Deficit / Surplus',val:(deficit>0?'–'+deficit+' deficit':deficit<0?'+'+(Math.abs(deficit))+' surplus':'Maintenance')+' ('+cals+' cal target)',color:deficit>0?'var(--gr)':deficit<0?'var(--or)':'var(--mu)',body:'<p>Your caloric balance is the difference between what you eat ('+cals+' cal target) and what you burn ('+tdee+' TDEE).</p>'+(deficit>0?'<p>You\'re in a <strong>'+deficit+' calorie deficit</strong>. This means your body must burn stored fat to make up the difference. At this rate, you\'d lose approximately <strong>'+_metWeeklyD+' '+_wuMeta+'/week</strong> (3,500 cal = 1 lb of fat).</p><p><strong>Sweet spot:</strong> 300–500 cal/day deficit for fat loss while preserving muscle. Below 800 deficit risks muscle catabolism. Always pair a deficit with adequate protein.</p>':deficit<0?'<p>You\'re in a <strong>'+Math.abs(deficit)+' calorie surplus</strong>. Your body has extra fuel for muscle building and recovery. Expect ~'+_metWeeklyAbsD+' '+_wuMeta+'/week gained (some muscle, some fat).</p><p>A modest 200-300 surplus is ideal for "lean bulking" — maximizing muscle gain without excessive fat gain.</p>':'<p>You\'re eating at maintenance — your weight should stay relatively stable. This is ideal if you\'re focused on performance rather than body composition changes.</p>')},
+    deficit:{title:'Caloric Deficit / Surplus',val:(deficit>0?'–'+deficit+' deficit':deficit<0?'+'+(Math.abs(deficit))+' surplus':'Maintenance')+' ('+cals+' cal target)',color:deficit>0?'var(--gr)':deficit<0?'var(--or)':'var(--mu)',body:'<p>Your caloric balance is the difference between what you eat ('+cals+' cal target) and what you burn ('+maint+' maintenance).</p>'+(deficit>0?'<p>You\'re in a <strong>'+deficit+' calorie deficit</strong>. This means your body must burn stored fat to make up the difference. At this rate, you\'d lose approximately <strong>'+_metWeeklyD+' '+_wuMeta+'/week</strong> (3,500 cal = 1 lb of fat).</p><p><strong>Sweet spot:</strong> 300–500 cal/day deficit for fat loss while preserving muscle. Below 800 deficit risks muscle catabolism. Always pair a deficit with adequate protein.</p>':deficit<0?'<p>You\'re in a <strong>'+Math.abs(deficit)+' calorie surplus</strong>. Your body has extra fuel for muscle building and recovery. Expect ~'+_metWeeklyAbsD+' '+_wuMeta+'/week gained (some muscle, some fat).</p><p>A modest 200-300 surplus is ideal for "lean bulking" — maximizing muscle gain without excessive fat gain.</p>':'<p>You\'re eating at maintenance — your weight should stay relatively stable. This is ideal if you\'re focused on performance rather than body composition changes.</p>')},
     fiber:{title:'Daily Fiber Goal',val:fiberGoal+'g/day',color:'#a78bfa',body:'<p>Dietary fiber is a type of carbohydrate your body can\'t fully digest. It passes through your digestive system, feeding beneficial gut bacteria and regulating digestion.</p><p>The recommended intake is <strong>'+fiberGoal+'g/day</strong> for your gender. Most Americans get only 10-15g — far below optimal.</p><p><strong>Two types of fiber:</strong></p><ul style="font-size:12px;padding-left:18px"><li><strong>Soluble fiber</strong> (oats, beans, apples): Dissolves in water, slows digestion, helps control blood sugar and cholesterol</li><li><strong>Insoluble fiber</strong> (whole grains, vegetables): Adds bulk, speeds transit time, prevents constipation</li></ul><p><strong>Performance benefits:</strong> Proper fiber intake stabilizes blood sugar (preventing energy crashes mid-workout), reduces inflammation, and improves recovery through a healthier gut microbiome.</p>'},
     macros:{title:'Macro Split',val:proGoal+'g protein · '+carbGoal+'g carbs · '+fatGoal+'g fat',color:'#f472b6',body:'<p>Macronutrients (macros) are the three main categories of calories: protein, carbohydrates, and fat. Your body uses each differently.</p><p>Based on your TDEE of '+tdee+' calories, here\'s a balanced performance split:</p><table style="font-size:11px;width:100%;border-collapse:collapse;margin:8px 0"><tr><td><strong>Protein</strong></td><td>'+proGoal+'g</td><td>'+(proGoal*4)+' cal</td><td>'+Math.round(proGoal*4/tdee*100)+'%</td></tr><tr><td><strong>Carbs</strong></td><td>'+carbGoal+'g</td><td>'+(carbGoal*4)+' cal</td><td>'+Math.round(carbGoal*4/tdee*100)+'%</td></tr><tr><td><strong>Fat</strong></td><td>'+fatGoal+'g</td><td>'+(fatGoal*9)+' cal</td><td>'+Math.round(fatGoal*9/tdee*100)+'%</td></tr></table><p><strong>Carbs</strong> are your primary fuel for high-intensity work. Don\'t cut them aggressively if you\'re training hard.<br><strong>Fat</strong> is essential for hormone production (including testosterone), joint health, and vitamin absorption — never go below 20% of total calories from fat.<br><strong>Protein</strong> rebuilds muscle. Non-negotiable for athletes.</p>'},
     metage:{title:'Metabolic Age',val:'~'+metAge+' years',color:metAge<age?'var(--gr)':metAge>age+5?'#ef4444':'var(--ye)',body:'<p>Metabolic age is an estimate of how efficiently your body burns calories compared to average people of a given age. A metabolic age lower than your real age suggests better-than-average metabolic health.</p><p>Your estimate of <strong>~'+metAge+' years</strong> is based on your BMI relative to a healthy baseline (BMI 22).</p><p><strong>Note:</strong> This is an approximation. Clinical metabolic age testing uses VO2 max, RMR measurement, and bioelectrical impedance. The most accurate at-home proxy is tracking resting heart rate + body fat percentage over time.</p><p><strong>How to improve metabolic age:</strong></p><ul style="font-size:12px;padding-left:18px"><li>Build more muscle (muscle tissue burns 3× more calories than fat at rest)</li><li>Increase daily step count (NEAT has a huge impact on TDEE)</li><li>Improve sleep quality (poor sleep directly reduces metabolic rate)</li><li>Stay consistent with cardio — it keeps mitochondria dense and efficient</li></ul>'}
@@ -11598,8 +11759,8 @@ function renderMetabolicStats(){
   var bmi=(wtKg/((htCm/100)*(htCm/100))).toFixed(1);
   var bmiCat=parseFloat(bmi)<18.5?'Underweight':parseFloat(bmi)<25?'Normal':parseFloat(bmi)<30?'Overweight':'Obese';
   var bmiColor=parseFloat(bmi)<25?'var(--gr)':parseFloat(bmi)<30?'var(--ye)':'#ef4444';
-  var cals=S.calTarget||tdee;
-  var deficit=tdee-cals;
+  var maint=getEffectiveTDEE(), cals=getCalTarget();
+  var deficit=maint-cals;
   var defLabel=deficit>0?'–'+deficit+' deficit':deficit<0?'+'+(Math.abs(deficit))+' surplus':'Maintenance';
   var defColor=deficit>0?'var(--gr)':deficit<0?'var(--or)':'var(--mu)';
   var fiberGoal=gender==='female'?25:38;
@@ -13475,16 +13636,7 @@ function buildAllTimeStats(){
   var totPRs=hist.reduce(function(a,h){return a+((h.prs&&h.prs.length)||0);},0);
   var totTime=hist.reduce(function(a,h){return a+(h.duration||0);},0);
   var totCal=hist.reduce(function(a,h){return a+(h.calories||0);},0);
-  // Longest gym streak
-  var sortedDays=[],seen={};
-  hist.forEach(function(h){if(!seen[h.date]){seen[h.date]=true;sortedDays.push(h.date);}});
-  sortedDays.sort();
-  var longestStreak=0,curStreak=0,prevDate=null;
-  sortedDays.forEach(function(d){
-    if(prevDate){var gap=(new Date(d)-new Date(prevDate))/864e5;if(gap<=1.5)curStreak++;else curStreak=1;}else curStreak=1;
-    if(curStreak>longestStreak)longestStreak=curStreak;
-    prevDate=d;
-  });
+  var longestStreak=trainingStreak().longest;
   var _wu2=getWeightUnit();
   var totVolDisp=getWeightUnit()==='kg'?Math.round(totVol*0.4536):totVol;
   var stats=[
@@ -13498,7 +13650,7 @@ function buildAllTimeStats(){
   el2.innerHTML='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'
     +stats.map(function(s){return '<div style="text-align:center;padding:8px 0"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.4rem;color:'+escapeHtml(s.c)+'">'+escapeHtml(s.v)+'</div><div style="font-size:9px;color:var(--mu);font-family:\'DM Mono\',monospace;line-height:1.3">'+escapeHtml(s.l)+'</div></div>';}).join('')
     +'</div>'
-    +(longestStreak>1?'<div style="font-size:11px;color:var(--ye);text-align:center;margin-top:6px;font-family:\'DM Mono\',monospace">🔥 Best streak: '+longestStreak+' days in a row</div>':'');
+    +(longestStreak>1?'<div style="font-size:11px;color:var(--ye);text-align:center;margin-top:6px;font-family:\'DM Mono\',monospace">🔥 Best streak: '+longestStreak+' training days in a row</div>':'');
 }
 
 // ── Workout Type Breakdown ────────────────────────────────────
@@ -13529,26 +13681,15 @@ function buildStreakDetails(){
   var el2=el('streakDetails'); if(!el2) return;
   var hist=S.history||[];
   if(!hist.length){el2.innerHTML='<div style="font-size:11px;color:var(--mu)">Log workouts to see streak info.</div>';return;}
-  var days=[]; var seen={};
-  hist.forEach(function(h){if(!seen[h.date]){seen[h.date]=true;days.push(h.date);}});
-  days.sort();
-  var longestStreak=0,curStreak=0,streakStart='',longestStart='',longestEnd='';
-  var prevDate=null;
-  days.forEach(function(d){
-    if(prevDate){var gap=(new Date(d)-new Date(prevDate))/864e5;
-      if(gap<=1.5){curStreak++;if(curStreak>longestStreak){longestStreak=curStreak;longestEnd=d;longestStart=days[days.indexOf(d)-curStreak+1]||streakStart;}}
-      else{curStreak=1;streakStart=d;}
-    }else{curStreak=1;streakStart=d;}
-    if(curStreak>longestStreak){longestStreak=curStreak;longestStart=streakStart;longestEnd=d;}
-    prevDate=d;
-  });
-  var now=new Date();var lastDay=new Date(days[days.length-1]);var daysSinceLast=Math.round((now-lastDay)/864e5);
-  var curStreakCount=daysSinceLast<=1?curStreak:0;
+  var st=trainingStreak(), longestStreak=st.longest, longestStart=st.start, longestEnd=st.end, curStreakCount=st.current;
+  var lastDay=hist.map(function(h){return h.date;}).sort().pop();
+  var daysSinceLast=Math.round((new Date(dKey(new Date())+'T12:00:00')-new Date(lastDay+'T12:00:00'))/864e5);
   el2.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
     +'<div style="text-align:center;padding:10px;background:rgba(245,196,0,.06);border-radius:8px;border:1px solid rgba(245,196,0,.15)"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.6rem;color:var(--ye)">'+longestStreak+'</div><div style="font-size:9px;color:var(--mu);font-family:\'DM Mono\',monospace">BEST STREAK (days)</div></div>'
     +'<div style="text-align:center;padding:10px;background:rgba(16,185,129,.06);border-radius:8px;border:1px solid rgba(16,185,129,.15)"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:1.6rem;color:var(--gr)">'+curStreakCount+'</div><div style="font-size:9px;color:var(--mu);font-family:\'DM Mono\',monospace">CURRENT STREAK (days)</div></div>'
     +'</div>'
     +(longestStreak>1?'<div style="font-size:10px;color:var(--mu);font-family:\'DM Mono\',monospace">Best streak: '+fmtDate(longestStart)+' → '+fmtDate(longestEnd)+'</div>':'')
+    +'<div style="font-size:10px;color:var(--mu);margin-top:6px">Counts training days. Planned rest days don\'t break it.</div>'
     +(daysSinceLast>1?'<div style="font-size:11px;color:var(--or);margin-top:6px">Last workout was '+daysSinceLast+' days ago — keep it going! 💪</div>':'');
 }
 
@@ -13655,11 +13796,7 @@ function buildNutritionProgressTab(){
   // ── Calorie vs. Target (deficit/surplus) chart ──
   var cdEl = el('calDeficitChart');
   if(cdEl){
-    var curWt2=(S.weights&&S.weights.length)?S.weights[S.weights.length-1].w:230;
-    var goalWt2=WEIGHT_GOAL();
-    var tdee2=getEffectiveTDEE();
-    var calTarget2=S.calTarget||(curWt2>goalWt2?Math.max(tdee2-500,Math.round(tdee2*0.8)):tdee2);
-    calTarget2=Math.max(1400,calTarget2);
+    var calTarget2=getCalTarget();
     var defData=days30.map(function(k){
       var log=S.nutLog&&S.nutLog[k]; if(!log) return null;
       var meals=['breakfast','lunch','dinner','snacks'];
@@ -14155,6 +14292,7 @@ var pgn=el('profGender');if(pgn)pgn.value=p.gender||'male';
 var _al=p.activityLevel||'moderate';
 _applyActivityLevelUI(_al);
 updateTDEEPreview();
+renderCalTargetRows();
 // Weight unit
 _applyWeightUnitUI(p.weightUnit||'lbs');
 try{renderReminderSettings();}catch(e){console.warn('renderReminderSettings:',e);}
@@ -14526,6 +14664,248 @@ function importFromText(){
   });
 }
 
+// ── Coach plan import ───────────────────────────────────────────────
+// A plan file is a small private JSON file: {_type:'pf_plan', v:1, name, settings:{…},
+// supplements:{id:dose}, days:{'YYYY-MM-DD':'run'}, meals:[{name, meals:{breakfast:[…]…}}]}.
+// Every part is optional. It MERGES: only what PLAN_SETTINGS and applyPlanTo list can change,
+// so logged workouts, food, weight and records are out of reach. Nothing is written until the
+// athlete has seen the list of changes and tapped Apply.
+function _planDays(v){ return Array.isArray(v)&&new Set(v).size===v.length&&v.every(function(d){return Number.isInteger(d)&&d>=0&&d<=6;}); }
+function _planOneOf(get){ return function(v){ return typeof v==='string'&&Object.prototype.hasOwnProperty.call(get(),v); }; }
+function _planNum(lo,hi){ return function(v){ return typeof v==='number'&&v>=lo&&v<=hi; }; }
+function _planBool(v){ return typeof v==='boolean'; }
+function _planOnOff(v){ return v?'On':'Off'; }
+function _planDayNames(v){ return (v||[]).slice().sort(function(a,b){return (a||7)-(b||7);}).map(function(d){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d];}).join(', ')||'None'; }
+var _PLAN_ACTIVITY={sedentary:'Sedentary',light:'Lightly Active',moderate:'Moderately Active',active:'Very Active'};
+// key in the file → where it lives in S, what it is called on screen, and what is allowed.
+var PLAN_SETTINGS=[
+  {k:'calories',at:['calTarget'],l:'Daily calories',ok:function(v){return _planNum(CAL_TARGET_MIN,CAL_TARGET_MAX)(v)&&Number.isInteger(v);},show:function(v){return v?v+' cal':'Automatic';}},
+  {k:'macroPreset',at:['macroPreset'],l:'Diet preset',ok:_planOneOf(function(){return MACRO_PRESETS;}),show:function(v){return (MACRO_PRESETS[v]||{}).label||'None';}},
+  {k:'age',at:['profile','age'],l:'Age',ok:_planNum(13,110)},
+  {k:'goalWeightLbs',at:['profile','goalWeight'],l:'Goal weight',ok:_planNum(60,700),show:function(v){return v?toDisplayWeight(v)+' '+getWeightUnit():'None';}},
+  {k:'activityLevel',at:['profile','activityLevel'],l:'Activity level',ok:_planOneOf(function(){return _PLAN_ACTIVITY;}),show:function(v){return _PLAN_ACTIVITY[v]||'None';}},
+  {k:'adaptiveCalories',at:['prefs','adaptiveTDEE'],l:'Adaptive calories',ok:_planBool,show:_planOnOff},
+  {k:'focus',at:['weekFocus'],l:'Training focus',ok:function(v){return _planOneOf(function(){return FOCUS_META;})(v)&&!FOCUS_META[v].homeOnly;},show:function(v){return (FOCUS_META[v]||{}).lb||v;}},
+  {k:'workoutLength',at:['setup','defaultIntensity'],l:'Workout length',ok:function(v){return ['quick','standard','full'].indexOf(v)>=0;},show:function(v){v=v||'standard';return v.charAt(0).toUpperCase()+v.slice(1);}},
+  {k:'autoRotate',at:['prefs','autoRotateSplits'],l:'Auto-rotate splits',ok:_planBool,show:_planOnOff},
+  {k:'gymDays',at:['setup','gymDays'],l:'Gym days',ok:_planDays,show:_planDayNames},
+  {k:'runDays',at:['setup','runDays'],l:'Run days',ok:_planDays,show:_planDayNames},
+  {k:'runMode',at:['prefs','runMode'],l:'Run days in plan',ok:_planBool,show:function(v){return _planOnOff(v!==false);}},
+  {k:'runProgram',at:['setup','runProgram'],l:'Running program',ok:_planOneOf(function(){return RUN_PROGRAMS;}),show:function(v){return (RUN_PROGRAMS[v]||{}).label||'None';}},
+  {k:'runStart',at:['setup','marathonStart'],l:'Run plan start',ok:_planDate,show:function(v){return v?fmtDate(v):'None';}},
+  {k:'trackRPE',at:['prefs','trackRPE'],l:'Track RPE',ok:_planBool,show:_planOnOff},
+  {k:'reminders',at:['prefs','remindersOff'],l:'Reminders',ok:_planBool,show:function(v){return _planOnOff(!v);},store:function(v){return !v;}}
+];
+var PLAN_MEALS=['breakfast','lunch','dinner','snacks'], PLAN_DAY_TYPES={rest:'Rest',gym:'Gym',run:'Run',both:'Gym + run'};
+function _planDate(v){ return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(new Date(v+'T12:00:00'))&&dKey(new Date(v+'T12:00:00'))===v; }
+function _planObj(v){ return !!v&&typeof v==='object'&&!Array.isArray(v); }
+// One food row, copied field by field. `mi` holds vitamin and mineral amounts for the serving;
+// it and any other numeric field are kept as they are.
+function _planFood(f,where){
+  function bad(what){ throw new Error(where+': '+what); }
+  if(!_planObj(f)||typeof f.n!=='string'||!f.n.trim()) bad('a food has no name');
+  var row={n:f.n.trim().slice(0,120),srv:typeof f.srv==='string'?f.srv.slice(0,200):'1 serving'};
+  Object.keys(f).forEach(function(key){
+    if(key==='n'||key==='srv') return;
+    if(key==='mi'){
+      if(!_planObj(f.mi)) bad(row.n+' has damaged vitamin data');
+      row.mi={};
+      Object.keys(f.mi).forEach(function(x){
+        if(!/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(x)||typeof f.mi[x]!=='number'||!isFinite(f.mi[x])||f.mi[x]<0) bad(row.n+' has damaged vitamin data');
+        row.mi[x]=f.mi[x];
+      });
+      return;
+    }
+    if(!/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(key)||key==='constructor') bad('unknown food field');
+    if(typeof f[key]!=='number'||!isFinite(f[key])||f[key]<0) bad(row.n+' has a bad number for '+key);
+    row[key]=f[key];
+  });
+  ['cal','pro','carb','fat'].forEach(function(key){ if(row[key]==null) bad(row.n+' is missing '+key); });
+  ['fiber','sodium','sugar'].forEach(function(key){ if(row[key]==null) row[key]=0; });
+  if(row.cal>5000) bad(row.n+' has too many calories');
+  return row;
+}
+// Text → a checked plan. Throws an Error whose message is shown to the athlete.
+function parsePlanText(txt){
+  // Tolerate text around the JSON, as when a whole chat message is pasted.
+  var a=String(txt||'').indexOf('{'), b=String(txt||'').lastIndexOf('}'), raw;
+  if(a<0||b<a) throw new Error('No plan found. Choose the plan file, or paste all of its text.');
+  try{ raw=JSON.parse(txt.slice(a,b+1)); }catch(e){ throw new Error('The plan text is incomplete or damaged. Copy all of it and try again.'); }
+  if(raw._type!=='pf_plan'){
+    if(raw.sessions||raw.history) throw new Error('This is a backup, not a plan. Use Import Backup for it.');
+    throw new Error('This is not a coach plan file.');
+  }
+  if(raw.v!==1) throw new Error('This plan needs a newer version of the app. Update the app, then try again.');
+  var plan={name:typeof raw.name==='string'&&raw.name.trim()?raw.name.trim().slice(0,80):'Coach plan',settings:{},ignored:[]};
+  var known=['_type','v','name','settings','supplements','days','meals'];
+  Object.keys(raw).forEach(function(key){ if(known.indexOf(key)<0) plan.ignored.push(key); });
+  if(raw.settings!=null){
+    if(!_planObj(raw.settings)) throw new Error('The plan settings are damaged.');
+    Object.keys(raw.settings).forEach(function(key){
+      var d=PLAN_SETTINGS.find(function(x){return x.k===key;});
+      if(!d){ plan.ignored.push(key); return; }
+      if(!d.ok(raw.settings[key])) throw new Error(d.l+' in the plan is not a valid value.');
+      plan.settings[key]=raw.settings[key];
+    });
+  }
+  if(raw.supplements!=null){
+    if(!_planObj(raw.supplements)) throw new Error('The plan supplements are damaged.');
+    Object.keys(raw.supplements).forEach(function(id){
+      if(!SUPP_DEFS.some(function(d){return d.id===id;})){ plan.ignored.push(id); return; }
+      if(!_planNum(0,100000)(raw.supplements[id])) throw new Error('A supplement dose in the plan is not valid.');
+      (plan.supplements=plan.supplements||{})[id]=raw.supplements[id];
+    });
+  }
+  if(raw.days!=null){
+    if(!_planObj(raw.days)) throw new Error('The plan dates are damaged.');
+    plan.days={};
+    Object.keys(raw.days).forEach(function(k){
+      if(!_planDate(k)||!_planOneOf(function(){return PLAN_DAY_TYPES;})(raw.days[k])) throw new Error('A date in the plan is not valid.');
+      plan.days[k]=raw.days[k];
+    });
+  }
+  if(raw.meals!=null){
+    if(!Array.isArray(raw.meals)||raw.meals.length>60) throw new Error('The plan menus are damaged.');
+    plan.meals=raw.meals.map(function(m){
+      if(!_planObj(m)||typeof m.name!=='string'||!m.name.trim()||!_planObj(m.meals)) throw new Error('A menu in the plan is damaged.');
+      var out={name:m.name.trim().slice(0,80),meals:{}};
+      Object.keys(m.meals).forEach(function(x){ if(PLAN_MEALS.indexOf(x)<0) throw new Error(out.name+' has an unknown meal.'); });
+      PLAN_MEALS.forEach(function(x){
+        var foods=m.meals[x]==null?[]:m.meals[x];
+        if(!Array.isArray(foods)||foods.length>40) throw new Error(out.name+' is damaged.');
+        out.meals[x]=foods.map(function(f){ return _planFood(f,out.name); });
+      });
+      return out;
+    });
+  }
+  return plan;
+}
+// Applies a checked plan to `st` (a copy of the state) and returns the list of real changes.
+function applyPlanTo(st,plan){
+  var changes=[], today=dKey(new Date());
+  function add(l,from,to){ changes.push({l:l,from:from,to:to}); }
+  PLAN_SETTINGS.forEach(function(d){
+    if(!(d.k in plan.settings)) return;
+    var v=plan.settings[d.k], val=d.store?d.store(v):v, o=st, last=d.at[d.at.length-1];
+    d.at.slice(0,-1).forEach(function(p){ o=o[p]=o[p]||{}; });
+    var show=d.show||function(x){return x==null||x===''?'None':String(x);}, was=show(o[last]), now=show(val);
+    o[last]=val;
+    if(was!==now) add(d.l,was,now);
+  });
+  // A newly added gym day needs a split for when auto-rotate is off.
+  if(plan.settings.gymDays) plan.settings.gymDays.forEach(function(d){ st.daySched=st.daySched||{}; if(!st.daySched[d]) st.daySched[d]='upper'; });
+  if(plan.supplements){
+    // The list names the whole stack: anything it leaves out is switched off, its dose kept.
+    var cur=st.suppConfig||[], none=!cur.length, on=getSuppEnabled();
+    st.suppConfig=SUPP_DEFS.map(function(def){
+      var old=cur.find(function(c){return c.id===def.id;})||{id:def.id,enabled:none&&on.indexOf(def.id)>=0,dose:def.defaultDose};
+      var want=Object.prototype.hasOwnProperty.call(plan.supplements,def.id), next=Object.assign({},old,{enabled:want});
+      if(want) next.dose=plan.supplements[def.id];
+      var show=function(c){ return c.enabled?(c.dose>0?c.dose+' '+def.unit:'On, food only'):'Off'; };
+      if(show(old)!==show(next)) add(def.name,show(old),show(next));
+      return next;
+    });
+  }
+  if(plan.days){
+    st.dayConfig=st.dayConfig||{};
+    // Dates an earlier plan set are taken back, unless they are past or were changed since.
+    var before={};
+    Object.keys(st.dayConfig).forEach(function(k){
+      var c=st.dayConfig[k]; if(!c||!c.planDay||k<today) return;
+      if(c.type===c.planDay){ before[k]=c.type; delete c.type; }
+      delete c.planDay;
+    });
+    var dayRows={};
+    Object.keys(plan.days).forEach(function(k){
+      if(k<today) return;
+      var c=st.dayConfig[k]=st.dayConfig[k]||{}, was=before[k]||c.type;
+      c.type=c.planDay=plan.days[k];
+      if(was!==c.type) dayRows[k]=[PLAN_DAY_TYPES[was]||'Weekly schedule',PLAN_DAY_TYPES[c.type]];
+    });
+    Object.keys(before).forEach(function(k){
+      if(!plan.days[k]) dayRows[k]=[PLAN_DAY_TYPES[before[k]],'Weekly schedule'];
+      if(!Object.keys(st.dayConfig[k]).length) delete st.dayConfig[k];
+    });
+    Object.keys(dayRows).sort().forEach(function(k){ add(fmtDate(k),dayRows[k][0],dayRows[k][1]); });
+  }
+  if(plan.meals){
+    var mine=(st.mealPlans||[]).filter(function(p){return !p.fromPlan;}), old=(st.mealPlans||[]).filter(function(p){return p.fromPlan;});
+    var fresh=plan.meals.map(function(m){ return {name:m.name,meals:m.meals,created:today,fromPlan:true}; });
+    var same=JSON.stringify(old.map(function(p){return [p.name,p.meals];}))===JSON.stringify(fresh.map(function(p){return [p.name,p.meals];}));
+    if(!same){
+      st.mealPlans=fresh.concat(mine);
+      add('Coach menus',old.length?old.length+' saved':'None',fresh.length?fresh.length+': '+fresh.map(function(p){return p.name;}).join(', '):'None');
+    }
+  }
+  return changes;
+}
+var _planPending=null;
+function openPlanImport(){
+  _planPending=null;
+  var last=S.planImport;
+  el('planImportLast').textContent=last&&last.name?'Last imported: '+last.name+' ('+fmtDate(last.date)+')':'You will see every change before anything is saved.';
+  el('planImportText').value=''; _planImportView('pick');
+  openModal('planImportModal');
+}
+function _planImportView(view,msg){
+  el('planImportPick').style.display=view==='preview'?'none':'';
+  el('planImportPreview').style.display=view==='preview'?'':'none';
+  el('planImportError').style.display=msg?'':'none'; el('planImportError').textContent=msg||'';
+}
+function pickPlanFile(){
+  var inp=document.createElement('input'); inp.type='file'; inp.accept='.json,.txt,application/json,text/plain';
+  inp.onchange=function(ev){
+    if(inp.parentNode) inp.parentNode.removeChild(inp);
+    var file=ev.target.files[0]; if(!file) return;
+    var reader=new FileReader();
+    reader.onload=function(e){ previewPlanText(e.target.result); };
+    reader.onerror=function(){ _planImportView('pick','Could not read that file.'); };
+    reader.readAsText(file);
+  };
+  document.body.appendChild(inp); inp.click();
+}
+// The calorie warning as it will read once the plan's other settings are in place.
+function _planCalWarning(st){
+  var live=S; S=st;
+  try{ return getCustomCalTarget()?calTargetWarning(getCustomCalTarget()):''; }catch(e){ return ''; }finally{ S=live; }
+}
+function previewPlanText(txt){
+  var plan, st, changes;
+  _planPending=null;
+  try{ plan=parsePlanText(txt); st=JSON.parse(JSON.stringify(S)); changes=applyPlanTo(st,plan); }
+  catch(e){ _planImportView('pick',e.message); return; }
+  _planPending=plan;
+  var warn='calories' in plan.settings?_planCalWarning(st):'';
+  // A live workout re-plans when its focus or split changes, exactly as it does by hand.
+  var k=dKey(new Date()), ses=S.sessions[k]||{};
+  var midWorkout=changes.length&&['gym','home'].some(function(w){ return ses[w]&&isLiveSession(k,w)&&sessionHasActivity(ses[w]); });
+  el('planImportPreview').innerHTML='<div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:8px;overflow-wrap:anywhere">'+escapeHtml(plan.name)+'</div>'+
+    (changes.length?changes.map(function(c){
+      return '<div class="plan-change" style="padding:8px 0;border-bottom:1px solid var(--b1);font-size:12px;line-height:1.5;overflow-wrap:anywhere"><div style="color:#fff;font-weight:600">'+escapeHtml(c.l)+'</div>'+
+        '<div style="color:var(--mu)">'+escapeHtml(c.from)+' → <span style="color:var(--gr)">'+escapeHtml(c.to)+'</span></div></div>';
+    }).join(''):'<div style="font-size:12px;color:var(--mu)">Your app already matches this plan.</div>')+
+    (warn?'<div style="font-size:12px;color:var(--or);line-height:1.5;margin-top:10px">⚠️ '+escapeHtml(warn)+'</div>':'')+
+    (plan.ignored.length?'<div style="font-size:11px;color:var(--or);line-height:1.5;margin-top:10px">This version of the app can\'t use: '+escapeHtml(plan.ignored.join(', '))+'</div>':'')+
+    '<div style="font-size:11px;color:var(--mu);line-height:1.5;margin:10px 0">Your logged workouts, food and weight stay as they are.'+(midWorkout?' Today\'s unsaved workout may be re-planned; the sets you have logged are kept.':'')+'</div>'+
+    (changes.length?'<button class="btn btn-p bfw" id="planImportApply" onclick="applyPendingPlan()">Apply '+changes.length+' change'+(changes.length===1?'':'s')+'</button>':'')+
+    '<button class="btn bfw mt12" style="background:var(--s3);border-color:var(--b2);color:#ccc" onclick="openPlanImport()">'+(changes.length?'Cancel':'Back')+'</button>';
+  _planImportView('preview');
+}
+function applyPendingPlan(){
+  var plan=_planPending; if(!plan) return;
+  // Built again from the live state: a set or meal logged since the preview must survive.
+  var st=JSON.parse(JSON.stringify(S));
+  try{ applyPlanTo(st,plan); st.planImport={name:plan.name,date:dKey(new Date())}; validateBackupState(st); }
+  catch(e){ _planImportView('pick','Nothing was changed: '+e.message); return; }
+  // The same all-or-nothing write a restore uses.
+  if(!_commitRestore(st)){ _planImportView('pick','Nothing was changed: the app could not save this plan.'); return; }
+  _planPending=null;
+  _repaintAfterRestore();
+  try{ nasMaybeAutoBackup(); }catch(e){}
+  closeModal('planImportModal'); closeModal('setupModal');
+  showToast('✅ Plan applied');
+}
+
 // ── CSV export + printable report ───────────────────────────────────
 function _csvEsc(v){ if(v==null)v=''; v=String(v); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
 function _csvJoin(rows){ return rows.map(function(r){return r.map(_csvEsc).join(',');}).join('\r\n'); }
@@ -14673,6 +15053,164 @@ function printReport(){
   window.print();
 }
 
+// ── Weekly coach summary ────────────────────────────────────────────
+// Short plain text for a weekly review: the last few Monday–Sunday weeks, oldest first.
+// Reads state only, and says so when something was not logged — a gap is never a zero.
+// Deliberately never reads S.health (labs, blood pressure), S.suppLog or free-text notes.
+var COACH_WEEKS=4, COACH_LIFTS=6;
+var COACH_MIN_DAY_CAL=500; // same cut-off as the weekly scorecard: less is a half-logged day
+function _coachAvg(list){ return list.length?list.reduce(function(a,b){return a+b;},0)/list.length:null; }
+function _coachNums(list){ return list.map(Number).filter(function(n){return isFinite(n)&&n>0;}); }
+function _coachDate(k){ return new Date(k+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
+function _coachInt(n){ return Math.round(n).toLocaleString('en-US'); }
+function _coachWeight(lbs){ return String(Math.round(toDisplayWeight(lbs)*10)/10); }
+function _coachCount(n,word){ return n+' '+word+(n===1?'':'s'); }
+// Monday–Sunday date keys, oldest week first, ending with the week that holds `today`.
+function coachWeeks(today,count){
+  var end=new Date(today+'T12:00:00'), weeks=[];
+  end.setDate(end.getDate()-((end.getDay()||7)-1));
+  for(var w=count-1;w>=0;w--){
+    var keys=[];
+    for(var i=0;i<7;i++){ var d=new Date(end); d.setDate(end.getDate()-w*7+i); keys.push(dKey(d)); }
+    weeks.push(keys);
+  }
+  return weeks;
+}
+function _coachWeekWeight(keys){
+  return _coachNums((S.weights||[]).filter(function(x){return x&&keys.indexOf(x.date)>=0;}).map(function(x){return x.w;}));
+}
+function _coachBodyLines(keys,prevKeys){
+  var u=getWeightUnit(), out=[], wts=_coachWeekWeight(keys), avg=_coachAvg(wts), prev=_coachAvg(_coachWeekWeight(prevKeys));
+  var line='Weight: not logged';
+  if(avg!=null){
+    line='Weight: '+_coachWeight(avg)+' '+u+' average, '+_coachCount(wts.length,'weigh-in');
+    if(prev!=null){ var ch=Math.round((_coachWeight(avg)-_coachWeight(prev))*10)/10; line+=' ('+(ch>0?'+':'')+ch+' from the week before)'; }
+  }
+  out.push(line);
+  var waist=(S.measurements||[]).filter(function(m){return m&&Number(m.waist)>0&&keys.indexOf(m.date)>=0;})
+    .sort(function(a,b){return a.date.localeCompare(b.date);}).pop();
+  out.push(waist?'Waist: '+Math.round(toDisplayLen(Number(waist.waist))*10)/10+' '+getLenUnit()+' ('+_coachDate(waist.date)+')':'Waist: not measured');
+  return out;
+}
+// Today's food is still being logged, so only finished days count.
+function _coachFoodLine(keys,today){
+  var days=keys.filter(function(k){return k<today;});
+  if(!days.length) return 'Food: no finished days yet';
+  var totals=days.map(function(k){
+    var t={cal:0,pro:0}, log=(S.nutLog&&S.nutLog[k])||{};
+    ['breakfast','lunch','dinner','snacks'].forEach(function(m){ (log[m]||[]).forEach(function(f){ t.cal+=Number(f.cal)||0; t.pro+=Number(f.pro)||0; }); });
+    return t;
+  });
+  var full=totals.filter(function(t){return t.cal>=COACH_MIN_DAY_CAL;});
+  var part=totals.filter(function(t){return (t.cal>0||t.pro>0)&&t.cal<COACH_MIN_DAY_CAL;}).length;
+  var partTxt=part?' ('+_coachCount(part,'day')+' under '+COACH_MIN_DAY_CAL+' cal left out)':'';
+  if(!full.length) return 'Food: not logged'+partTxt;
+  return 'Food: '+_coachInt(_coachAvg(full.map(function(t){return t.cal;})))+' cal and '+
+    _coachInt(_coachAvg(full.map(function(t){return t.pro;})))+' g protein a day, '+full.length+' of '+_coachCount(days.length,'day')+' logged'+partTxt;
+}
+// Judged by the plan at the time, as streaks are, so a new schedule never re-judges past weeks.
+// With running switched off, runs are left out of every week.
+function _coachPlanned(k,kind){
+  if(kind==='run'&&S.prefs&&S.prefs.runMode===false) return false;
+  var t=plannedDayType(k); return t===kind||t==='both';
+}
+function _coachPlanText(label,done,keys,today,kind){
+  var planned=keys.filter(function(k){return _coachPlanned(k,kind);}), due=planned.filter(function(k){return k<=today;});
+  return label+': '+done+' done, '+planned.length+' planned'+(due.length<planned.length?' ('+due.length+' up to today)':'');
+}
+function _coachTrainingLines(keys,today){
+  var out=[], hist=(S.history||[]).filter(function(h){return h&&keys.indexOf(h.date)>=0&&h.date<=today;});
+  var lifts=hist.filter(isResistanceWorkout), runs=hist.filter(function(h){return h.type==='run'&&h.status!=='skipped';});
+  var line=_coachPlanText('Workouts',lifts.length,keys,today,'gym');
+  var home=lifts.filter(function(h){return h.type==='home';}).length; if(home) line+=', '+home+' at home';
+  // Sets ticked off but never saved would otherwise read as a missed workout.
+  var unsaved=0;
+  keys.forEach(function(k){ ['gym','home'].forEach(function(t){
+    var s=S.sessions&&S.sessions[k]&&S.sessions[k][t];
+    if(k<=today&&s&&sessionHasActivity(s)&&!lifts.some(function(h){return h.date===k&&h.type===t;})) unsaved++;
+  }); });
+  if(unsaved) line+=', '+unsaved+' started but not saved';
+  out.push(line);
+  if(runs.length||keys.some(function(k){return _coachPlanned(k,'run');})) out.push(_coachPlanText('Runs',runs.length,keys,today,'run'));
+  var sum=function(list,key){ return list.reduce(function(a,h){return a+(Number(h[key])||0);},0); };
+  var mins=Math.round(sum(lifts,'cardioMins')), miles=sum(runs,'distance'), runMin=Math.round(sum(runs,'duration')), cardio=[];
+  if(mins) cardio.push(mins+' min in workouts');
+  if(runs.length) cardio.push('running '+[miles?Math.round(miles*10)/10+' mi':'',runMin?runMin+' min':''].filter(Boolean).join(' in '));
+  out.push('Cardio: '+(cardio.length?cardio.join(', '):'none logged'));
+  return out;
+}
+function _coachRecoveryLines(keys,today){
+  var days=keys.filter(function(k){return k<=today;});
+  var vals=function(f){ return _coachNums(days.map(function(k){return ((S.recovery&&S.recovery[k])||{})[f];})); };
+  var h=vals('sleepH'), out=['Sleep: '+(h.length?Math.round(_coachAvg(h)*10)/10+' h a night, '+h.length+' of '+_coachCount(days.length,'night')+' logged':'not logged')];
+  var parts=[['sleepQ','sleep quality'],['energy','energy'],['soreness','soreness']].map(function(d){
+    var v=vals(d[0]); return v.length?d[1]+' '+Math.round(_coachAvg(v)*10)/10+' ('+_coachCount(v.length,'day')+')':'';
+  }).filter(Boolean);
+  out.push('Recovery check-ins, 1 to 5 (soreness 5 is worst): '+(parts.length?parts.join(', '):'not logged'));
+  return out;
+}
+// Best straight work set per week (by estimated max) for the most-trained main lifts. A machine
+// at another gym, or at home, is a different lift: its weights don't compare.
+function _coachLiftLines(weeks,today){
+  var first=weeks[0][0], lifts={};
+  (S.history||[]).forEach(function(h){
+    if(!isResistanceWorkout(h)||h.date<first||h.date>today) return;
+    var wi=weeks.findIndex(function(keys){return keys.indexOf(h.date)>=0;}); if(wi<0) return;
+    var place=h.type==='home'?'home':(h.gymId||S.activeGymId);
+    (h.exercises||[]).forEach(function(ex){
+      if(!ex||ex.skipped||!isMainStrengthMovement(ex.name)) return;
+      var sets=(ex.sets||[]).filter(function(s){return isStrengthRecordSet(s,ex.name);}); if(!sets.length) return;
+      var id=ex.name+'|'+place, l=lifts[id]||(lifts[id]={name:ex.name+(place==='home'?' (home)':place!==S.activeGymId?' (other gym)':''),best:[],n:0});
+      l.n++;
+      sets.forEach(function(s){ var e=est1RM(s.weight,s.reps), b=l.best[wi]; if(!b||e>b.e) l.best[wi]={e:e,w:Number(s.weight),r:Number(s.reps)}; });
+    });
+  });
+  var weeksDone=function(l){ return l.best.filter(Boolean).length; };
+  var top=Object.keys(lifts).map(function(id){return lifts[id];})
+    .sort(function(a,b){return weeksDone(b)-weeksDone(a)||b.n-a.n||a.name.localeCompare(b.name);}).slice(0,COACH_LIFTS);
+  if(!top.length) return ['No main lifts logged'];
+  return top.map(function(l){
+    return l.name+': '+weeks.map(function(_,i){ var b=l.best[i]; return b?_coachWeight(b.w)+' x '+b.r:'none'; }).join(' | ');
+  });
+}
+function buildCoachSummary(today){
+  today=today||dKey(new Date());
+  // One extra week is read only to compare the first week's weight.
+  var all=coachWeeks(today,COACH_WEEKS+1), weeks=all.slice(1), u=getWeightUnit(), out=[];
+  var focus=(FOCUS_META[normalizeFocus(S.weekFocus||'general')]||{}).lb||'not set', goalW=Number(S.profile&&S.profile.goalWeight);
+  out.push('WEEKLY COACH SUMMARY',_coachDate(weeks[0][0])+' to '+_coachDate(today)+', '+today.slice(0,4));
+  out.push('Focus: '+focus+(goalW>0?', goal weight '+_coachWeight(goalW)+' '+u:''));
+  var cal=getCalTarget();
+  out.push('Daily targets: '+_coachInt(cal)+' cal ('+(getCustomCalTarget()?'set by you':'automatic')+'), '+_coachInt(getMacroGoals(cal).pro)+' g protein');
+  weeks.forEach(function(keys,i){
+    out.push('','WEEK OF '+_coachDate(keys[0]).toUpperCase()+(today<keys[6]?' (so far)':''));
+    out=out.concat(_coachBodyLines(keys,all[i]),_coachFoodLine(keys,today),_coachTrainingLines(keys,today),_coachRecoveryLines(keys,today));
+  });
+  out.push('','MAIN LIFTS (best set each week in '+u+', oldest week first)');
+  out=out.concat(_coachLiftLines(weeks,today));
+  out.push('','FILL IN FOR THIS WEEK','Steps a day (not tracked in the app): ____','Energy, 1 to 5: ____','Hunger, 1 to 5: ____','Soreness, 1 to 5 (5 is worst): ____','Pain, where and how bad: ____');
+  return out.join('\n');
+}
+function openCoachSummary(){
+  var ta=el('coachText'); if(!ta) return;
+  try{ ta.value=buildCoachSummary(); }catch(e){ console.warn('coach summary failed:',e); showToast('Could not build the summary'); return; }
+  openModal('coachModal'); ta.scrollTop=0;
+}
+function copyCoachSummary(){
+  var txt=el('coachText').value;
+  var ok=function(){ showToast('Summary copied'); };
+  var fallback=function(){ if(_copyViaTextarea(txt)) ok(); else showToast('Copy failed  --  select the text and copy it'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok).catch(fallback);
+  else fallback();
+}
+// Share sheet first, as in exportData; cancelling it is not a failure.
+function shareCoachSummary(){
+  if(!navigator.share){ copyCoachSummary(); return; }
+  navigator.share({title:'Weekly coach summary',text:el('coachText').value}).catch(function(err){
+    if(!(err&&err.name==='AbortError')) copyCoachSummary();
+  });
+}
+
 function validateBackupState(data){
   function object(v){return v&&typeof v==='object'&&!Array.isArray(v);}
   function fail(msg){throw new Error('Invalid backup: '+msg);}
@@ -14686,6 +15224,12 @@ function validateBackupState(data){
       ['weight','reps'].forEach(function(key){if(s[key]!=null&&s[key]!==''&&(!isFinite(Number(s[key]))||Number(s[key])<0))fail('negative or invalid '+key);});
     });
   }
+  function _calTarget(){
+    num(data,'calTarget','calorie target');
+    var v=data.calTarget;
+    if(!v) delete data.calTarget; // empty or 0 = automatic
+    else if(v<CAL_TARGET_MIN||v>CAL_TARGET_MAX) fail('calorie target');
+  }
   function splits(v,what){ if(v!=null&&(!Array.isArray(v)||v.some(function(x){return !object(x);})))fail(what); }
   // A number saved as text ("3") is turned back into a number: pages call .toFixed on these and
   // add them up, so a string either throws or concatenates. Anything that is not a number fails.
@@ -14696,6 +15240,7 @@ function validateBackupState(data){
     if(!isFinite(n)||n<0||(positive&&n===0)) fail(what||key);
     o[key]=n;
   }
+  _calTarget();
   // Every top-level list: no empty rows, and records are not mixed with bare values.
   Object.keys(data).forEach(function(key){
     var a=data[key]; if(!Array.isArray(a)) return;
@@ -16073,7 +16618,7 @@ function _gClubTotal(){return _gBestLoad(_gIsBench)+_gBestLoad(_gIsSquat)+_gBest
 function _gLongestRun(){return (S.history||[]).reduce(function(m,h){return h.type==='run'?Math.max(m,h.distance||0):m;},0);}
 function _gRunCount(){return (S.history||[]).filter(function(h){return h.type==='run';}).length;}
 function _gGymCount(){return (S.history||[]).filter(function(h){return h.type==='gym';}).length;}
-function _gLongestStreak(){var ds=Array.from(new Set((S.history||[]).map(function(h){return h.date;}))).sort();if(!ds.length)return 0;var best=1,cur=1;for(var i=1;i<ds.length;i++){var diff=Math.round((new Date(ds[i]+'T12:00:00')-new Date(ds[i-1]+'T12:00:00'))/864e5);if(diff===1){cur++;if(cur>best)best=cur;}else if(diff>1){cur=1;}}return best;}
+function _gLongestStreak(){return trainingStreak().longest;}
 function _gPerfectWeeks(){
   if(!S.history||!S.history.length)return 0;
   var gd=S.setup.gymDays||[],rd=(S.prefs&&S.prefs.runMode===false)?[]:(S.setup.runDays||[]);
@@ -16089,7 +16634,7 @@ function _gPerfectWeeks(){
     var anySched=false,allDone=true;
     for(var i=0;i<7;i++){
       var d=new Date(cur);d.setDate(cur.getDate()+i);var dk=dKey(d),dow=d.getDay();
-      if(gd.indexOf(dow)>=0){anySched=true;if(!S.history.some(function(h){return h.date===dk&&h.type==='gym';}))allDone=false;}
+      if(gd.indexOf(dow)>=0){anySched=true;if(!S.history.some(function(h){return h.date===dk&&isResistanceWorkout(h);}))allDone=false;}
       if(rd.indexOf(dow)>=0){anySched=true;if(!S.history.some(function(h){return h.date===dk&&h.type==='run';}))allDone=false;}
     }
     if(anySched&&allDone)count++;
@@ -16685,7 +17230,7 @@ function buildActiveGoals(){
   var _gd=S.setup.gymDays||[],_rd=(S.prefs&&S.prefs.runMode===false)?[]:(S.setup.runDays||[]);
   var _sched=0,_done=0;
   for(var _i=0;_i<7;_i++){var _dd=new Date(wkStart);_dd.setDate(wkStart.getDate()+_i);var _dk=dKey(_dd),_dow=_dd.getDay();
-    if(_gd.indexOf(_dow)>=0){_sched++;if(S.history.some(function(h){return h.date===_dk&&h.type==='gym';}))_done++;}
+    if(_gd.indexOf(_dow)>=0){_sched++;if(S.history.some(function(h){return h.date===_dk&&isResistanceWorkout(h);}))_done++;}
     if(_rd.indexOf(_dow)>=0){_sched++;if(S.history.some(function(h){return h.date===_dk&&h.type==='run';}))_done++;}}
   goals.push({
     icon:'📅', label:'Weekly Schedule',
@@ -16802,26 +17347,12 @@ function buildUpcomingMilestones(){
 
 function buildStreakDisplay(){
   var el2=el('streakDisplay'); if(!el2) return;
-  var gymStreak=0, runStreak=0;
-  var today=dKey(new Date()), yesterday=dKey(new Date(Date.now()-864e5));
-  var gymDates=S.history.filter(function(h){return h.type==='gym';}).map(function(h){return h.date;}).filter(function(d,i,a){return a.indexOf(d)===i;}).sort().reverse();
-  var runDates=S.history.filter(function(h){return h.type==='run';}).map(function(h){return h.date;}).filter(function(d,i,a){return a.indexOf(d)===i;}).sort().reverse();
-
-  function calcStreak(dates){
-    var s=0,check=today;
-    for(var i=0;i<dates.length;i++){
-      if(dates[i]===check||dates[i]===yesterday){s++;check=dKey(new Date(new Date(dates[i]).getTime()-864e5));}
-      else if(dates[i]<check) break;
-    }
-    return s;
-  }
-  gymStreak=calcStreak(gymDates);
-  runStreak=calcStreak(runDates);
+  var gymStreak=trainingStreak('gym').current, runStreak=trainingStreak('run').current;
   var overallStreak=S.streak||0;
 
   var html='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center">';
   [{icon:'🔥',label:'Overall',val:overallStreak,col:'var(--or)'},
-   {icon:'🏋️',label:'Gym',val:gymStreak,col:'var(--ye)'},
+   {icon:'🏋️',label:'Gym + Home',val:gymStreak,col:'var(--ye)'},
    {icon:'🏃',label:'Running',val:runStreak,col:'var(--ru)'}].forEach(function(s){
     html+='<div style="background:var(--s2);border:1px solid var(--b1);border-radius:10px;padding:12px 6px">'
       +'<div style="font-size:1.5rem;margin-bottom:4px">'+escapeHtml(s.icon)+'</div>'
@@ -16838,7 +17369,8 @@ function buildWeeklyScorecard(){
   var now=new Date(); now.setHours(0,0,0,0);
   var wkMon=new Date(now); wkMon.setDate(now.getDate()-((now.getDay()||7)-1));
   var wkStr=dKey(wkMon), todayStr=dKey(now);
-  var gymDone=S.history.filter(function(h){return h.date>=wkStr&&h.date<=todayStr&&h.type==='gym';}).length;
+  // Days lifted, at the gym or at home. The target is a number of days, so both on one day is one.
+  var gymDone=new Set(S.history.filter(function(h){return h.date>=wkStr&&h.date<=todayStr&&isResistanceWorkout(h);}).map(function(h){return h.date;})).size;
   var runDone=S.history.filter(function(h){return h.date>=wkStr&&h.date<=todayStr&&h.type==='run';}).length;
   var gymTarget=S.setup&&S.setup.gymDays?S.setup.gymDays.length:3;
   var runTarget=S.setup&&S.setup.runDays?(S.prefs&&S.prefs.runMode===false?0:S.setup.runDays.length):0;
@@ -16850,7 +17382,7 @@ function buildWeeklyScorecard(){
   var runMode=!(S.prefs&&S.prefs.runMode===false);
   var html='<div style="display:grid;grid-template-columns:'+(runMode?'1fr 1fr 1fr':'1fr 1fr')+';gap:8px">';
   var cards=[
-    {label:'Gym Sessions',done:gymDone,target:gymTarget,icon:'🏋️',col:'var(--ye)'},
+    {label:'Gym + Home',done:gymDone,target:gymTarget,icon:'🏋️',col:'var(--ye)'},
     {label:'Nutrition Days',done:nutDays,target:7,icon:'🥗',col:'var(--gr)'}
   ];
   if(runMode) cards.splice(1,0,{label:'Runs',done:runDone,target:runTarget||1,icon:'🏃',col:'var(--ru)'});
@@ -16874,7 +17406,7 @@ function buildWeeklyScorecard(){
   html+='<div style="margin-top:12px;padding:12px;background:var(--s2);border:1px solid var(--b1);border-radius:10px;display:flex;align-items:center;gap:12px">'
     +'<div style="font-family:\'Bebas Neue\',sans-serif;font-size:2.5rem;color:'+scoreCol+';line-height:1;flex-shrink:0">'+score+'</div>'
     +'<div><div style="font-size:12px;font-weight:700;color:#fff">Week Score</div>'
-    +'<div style="font-size:11px;color:var(--mu)">Gym '+gymW+'%'+(runMode?' · Running '+runW+'%':'')+' · Nutrition '+nutW+'%</div></div>'
+    +'<div style="font-size:11px;color:var(--mu)">Gym + Home '+gymW+'%'+(runMode?' · Running '+runW+'%':'')+' · Nutrition '+nutW+'%</div></div>'
   +'</div>';
   el2.innerHTML=html;
 }
@@ -19440,6 +19972,151 @@ var FOOD_DB=[
   {n:'Strawberries',cal:46,pro:1,carb:11,fat:0.4,fiber:3,sodium:1,sugar:7,srv:'1 cup'},
 ];
 
+// ═══════════════════════════════════════════════════════════════════
+// VITAMINS & MINERALS — data
+// ═══════════════════════════════════════════════════════════════════
+// A food row may carry `mi`: {key: amount in that row's serving}, keys and units as in MICRO_DEFS.
+// A MISSING KEY MEANS UNKNOWN, NOT ZERO: totals treat it as "at least". `miPart:1` marks a recipe or
+// meal whose `mi` leaves out some ingredients.
+// Targets: National Academies RDA/AI, [19-30, 31-50, 51-70, 71+], m = men, f = women.
+// ul: upper limit from food + supplements; ulSupp: limit for supplements only. Nutrients whose limit
+// covers only one form (vitamins A and E, niacin, folate) have none here, because foods don't say which.
+var MICRO_DEFS=[
+  {k:'vitA',l:'Vitamin A',u:'mcg',m:[900,900,900,900],f:[700,700,700,700],src:'sweet potato, spinach, eggs'},
+  {k:'vitC',l:'Vitamin C',u:'mg',m:[90,90,90,90],f:[75,75,75,75],ul:2000,src:'bell pepper, broccoli, strawberries'},
+  {k:'vitD',l:'Vitamin D',u:'mcg',m:[15,15,15,20],f:[15,15,15,20],ul:100,src:'salmon, fortified milk, eggs'},
+  {k:'vitE',l:'Vitamin E',u:'mg',m:[15,15,15,15],f:[15,15,15,15],src:'almonds, avocado, olive oil'},
+  {k:'vitK',l:'Vitamin K',u:'mcg',m:[120,120,120,120],f:[90,90,90,90],src:'spinach, broccoli'},
+  {k:'b1',l:'Thiamin (B1)',u:'mg',m:[1.2,1.2,1.2,1.2],f:[1.1,1.1,1.1,1.1],src:'oats, black beans, enriched pasta'},
+  {k:'b2',l:'Riboflavin (B2)',u:'mg',m:[1.3,1.3,1.3,1.3],f:[1.1,1.1,1.1,1.1],src:'milk, yogurt, eggs'},
+  {k:'b3',l:'Niacin (B3)',u:'mg',m:[16,16,16,16],f:[14,14,14,14],src:'chicken, tuna, salmon'},
+  {k:'b6',l:'Vitamin B6',u:'mg',m:[1.3,1.3,1.7,1.7],f:[1.3,1.3,1.5,1.5],ul:100,src:'chicken, salmon, bananas'},
+  {k:'folate',l:'Folate',u:'mcg',m:[400,400,400,400],f:[400,400,400,400],src:'lentils, black beans, spinach'},
+  {k:'b12',l:'Vitamin B12',u:'mcg',m:[2.4,2.4,2.4,2.4],f:[2.4,2.4,2.4,2.4],src:'salmon, beef, milk'},
+  {k:'choline',l:'Choline',u:'mg',m:[550,550,550,550],f:[425,425,425,425],ul:3500,src:'eggs, chicken, salmon'},
+  {k:'calcium',l:'Calcium',u:'mg',m:[1000,1000,1000,1200],f:[1000,1000,1200,1200],ul:[2500,2500,2000,2000],src:'milk, yogurt, cheddar'},
+  {k:'iron',l:'Iron',u:'mg',m:[8,8,8,8],f:[18,18,8,8],ul:45,src:'lentils, beef, oats'},
+  {k:'magnesium',l:'Magnesium',u:'mg',m:[400,420,420,420],f:[310,320,320,320],ulSupp:350,src:'black beans, oats, almonds'},
+  {k:'phosphorus',l:'Phosphorus',u:'mg',m:[700,700,700,700],f:[700,700,700,700],ul:[4000,4000,4000,3000],src:'dairy, chicken, beans'},
+  {k:'potassium',l:'Potassium',u:'mg',m:[3400,3400,3400,3400],f:[2600,2600,2600,2600],src:'sweet potato, beans, avocado'},
+  {k:'zinc',l:'Zinc',u:'mg',m:[11,11,11,11],f:[8,8,8,8],ul:40,src:'beef, oats, beans'},
+  {k:'copper',l:'Copper',u:'mcg',m:[900,900,900,900],f:[900,900,900,900],ul:10000,src:'nuts, beans, sweet potato'},
+  {k:'selenium',l:'Selenium',u:'mcg',m:[55,55,55,55],f:[55,55,55,55],ul:400,src:'tuna, salmon, eggs'}
+];
+// Built-in foods and drinks, amounts per the serving shown in FOOD_DB / BEVERAGE list, in MICRO_DEFS
+// order. Calculated from USDA National Nutrient Database, Standard Reference 28 (public domain).
+var MICRO_DB={
+  "Chicken Breast (cooked)":[6,0,0.1,0.27,0.3,0.07,0.114,13.7,0.6,4,0.34,85.3,15,1.04,29,228,256,1,49,27.6],
+  "Ground Beef 90% lean":[4,0,0.1,0.17,0.8,0.042,0.151,5.07,0.369,6,2.21,66.1,12,2.24,20,184,321,4.79,72,16.6],
+  "Salmon (cooked)":[69,3.7,13.1,1.14,0.1,0.34,0.135,8.04,0.647,34,2.8,90.5,15,0.34,30,252,384,0.43,49,41.4],
+  "Tuna (canned in water)":[17,0,1.2,0.33,0.2,0.03,0.084,10.1,0.319,4,2.55,29.3,17,1.63,23,139,179,0.69,50,70.6],
+  "Eggs (large)":[74.5,0,1.1,0.515,0.15,0.033,0.257,0.032,0.0605,22,0.555,147,25,0.595,5,86,63,0.525,6.5,15.4],
+  "Egg Whites":[0,0,0,0,0,0.004,0.439,0.105,0.005,4,0.09,1.1,7,0.08,11,15,163,0.03,23,20],
+  "Greek Yogurt (plain, 0%)":[1,0,0,0.01,0,0.023,0.278,0.208,0.063,7,0.75,15.1,110,0.07,11,135,141,0.52,17,9.7],
+  "Cottage Cheese (1%)":[11,0,0,0.01,0.1,0.021,0.165,0.128,0.068,12,0.63,17.5,61,0.14,5,134,86,0.38,28,9],
+  "Whey Protein Powder":[0,0,0,0,0,0.183,0.605,0.341,0.182,9.9,0.735,67.2,141,0.339,58.5,396,150,1.85,14.7,8.01],
+  "Oatmeal (dry)":[0,0,0,0.42,2,0.46,0.155,1.12,0.1,32,0,40.4,52,4.25,138,410,362,3.64,391,28.9],
+  "Brown Rice (cooked)":[0,0,0,0.332,0.39,0.347,0.135,4.99,0.24,17.6,0,17.9,5.85,1.09,76,201,168,1.38,207,11.3],
+  "White Rice (cooked)":[0,0,0,0.0632,0,0.258,0.0205,2.33,0.147,153,0,3.32,15.8,1.9,19,67.9,55.3,0.774,109,11.8],
+  "Sweet Potato (baked)":[1100,22.3,0,0.809,2.62,0.122,0.121,1.7,0.326,6.84,0,14.9,43.3,0.787,30.8,61.6,542,0.365,184,0.228],
+  "Banana":[3.54,10.3,0,0.118,0.59,0.0366,0.0861,0.785,0.433,23.6,0,11.6,5.9,0.307,31.9,26,422,0.177,92,1.18],
+  "Apple":[5.46,8.37,0,0.328,4,0.0309,0.0473,0.166,0.0746,5.46,0,6.19,10.9,0.218,9.1,20,195,0.0728,49.1,0],
+  "Blueberries":[4.44,14.4,0,0.844,28.6,0.0548,0.0607,0.619,0.077,8.88,0,8.88,8.88,0.414,8.88,17.8,114,0.237,84.4,0.148],
+  "Broccoli (cooked)":[120,101,0,2.26,220,0.0983,0.192,0.863,0.312,168,0,62.6,62.4,1.05,32.8,105,457,0.702,95.2,2.5],
+  "Spinach (raw)":[141,8.43,0,0.609,145,0.0234,0.0567,0.217,0.0585,58.2,0,5.79,29.7,0.813,23.7,14.7,167,0.159,39,0.3],
+  "Avocado":[10.5,15,0,3.1,31.5,0.101,0.195,2.61,0.386,122,0,21.3,18,0.825,43.5,78,728,0.96,285,0.6],
+  "Almonds":[0,0,0,7.18,0,0.0574,0.319,1.01,0.0384,12.3,0,14.6,75.3,1.04,75.6,135,205,0.874,289,1.15],
+  "Olive Oil":[0,0,0,1.94,8.13,0,0,0,0,0,0,0.0405,0.135,0.0756,0,0,0.135,0,0,0],
+  "Whole Wheat Bread":[0,0,0,0.745,2.18,0.11,0.0468,1.24,0.0602,11.8,0,7.62,45.1,0.692,21,59.4,71.1,0.496,63.6,7.2],
+  "Pasta (cooked)":[0,0,0,0.084,0,0.384,0.19,2.36,0.0686,167,0,8.96,9.8,1.79,25.2,81.2,61.6,0.714,140,37],
+  "Milk (2%)":[134,0.488,2.93,0.0732,0.488,0.0952,0.451,0.224,0.0927,12.2,1.29,40,293,0.0488,26.8,224,342,1.17,14.6,6.1],
+  "Cheddar Cheese":[92.4,0,0.168,0.199,0.672,0.00812,0.12,0.0165,0.0185,7.56,0.308,4.62,199,0.0392,7.56,127,21.3,1.02,8.4,7.98],
+  "Black Beans (cooked)":[0,0,0,1.5,5.68,0.42,0.101,0.869,0.119,256,0,56.1,46.4,3.61,120,241,611,1.93,359,2.06],
+  "Lentils (cooked)":[0,2.97,0,0.218,3.37,0.335,0.145,2.1,0.352,358,0,64.7,37.6,6.59,71.3,356,731,2.51,497,5.54],
+  "Turkey Breast (cooked)":[3,0,0.2,0.06,0,0.043,0.19,11.8,0.83,9,1.76,76.4,14,0.97,28,253,297,1.52,60,30.7],
+  "Shrimp (cooked)":[90,0,0.1,2.2,0.4,0.032,0.024,2.68,0.242,24,1.66,135,91,0.32,37,306,170,1.63,258,49.5],
+  "Quinoa (cooked)":[0,0,0,1.17,0,0.198,0.204,0.762,0.228,77.7,0,42.5,31.4,2.76,118,281,318,2.02,355,5.18],
+  "Peanut Butter":[0,0,0,2.91,0.096,0.048,0.0614,4.2,0.141,27.8,0,20.2,15.7,0.557,53.8,107,179,0.803,135,1.31],
+  "Mixed Nuts":[0,0.112,0,3.06,3.61,0.056,0.056,1.32,0.0829,14,0,15.2,19.6,1.04,63,122,194,1.06,358,2.1],
+  "Whole Milk (1 cup)":[112,0,3.17,0.171,0.732,0.112,0.412,0.217,0.0878,12.2,1.1,34.9,276,0.0732,24.4,205,322,0.903,61,9.03],
+  "Canned Chickpeas":[1.52,0.152,0,0.441,5.17,0.038,0.0228,0.19,0.176,62.3,0,null,65.4,1.49,36.5,122,166,0.897,380,4.71],
+  "Tofu (firm)":[0,0.2,0,0.01,2.4,0.06,0.063,0.101,0.071,19,0,28.1,201,1.61,37,121,148,0.83,213,9.9],
+  "Edamame":[23.2,9.46,0,1.05,41.4,0.31,0.24,1.42,0.155,482,0,87.3,97.7,3.52,99.2,262,676,2.12,535,1.24],
+  "Orange":[14.4,69.7,0,0.236,0,0.114,0.0524,0.369,0.0786,39.3,0,11,52.4,0.131,13.1,18.3,237,0.0917,59,0.655],
+  "Strawberries":[1.44,84.7,0,0.418,3.17,0.0346,0.0317,0.556,0.0677,34.6,0,8.21,23,0.59,18.7,34.6,220,0.202,69.1,0.576],
+  "Coconut Water":[0,23.8,0,0,0,0.072,0,0,0,0,0,0,16.8,0.072,14.4,12,396,0.048,19.2,0],
+  "Black Coffee":[0,0,0,0.0237,0.237,0.0332,0.18,0.453,0.00237,4.74,0,6.16,4.74,0.0237,7.11,7.11,116,0.0474,4.74,0],
+  "Espresso Shot":[0,0.06,0,0.003,0.03,0.0003,0.0531,1.56,0.0006,0.3,0,0.78,0.6,0.039,24,2.1,34.5,0.015,15,0],
+  "Black Tea (plain)":[0,0,0,0,0,0,0.0332,0,0,11.8,0,0.948,0,0.0474,7.11,2.37,87.7,0.0474,23.7,0],
+  "Orange Juice (100%)":[4.98,83.7,0,0.498,0,0.115,0.0971,0.697,0.189,47.3,0,15.4,27.4,0.324,27.4,42.3,443,0.174,105,0.249],
+  "Apple Juice (100%)":[0,2.23,0,0.0248,0,0.0521,0.0422,0.181,0.0446,0,0,4.46,19.8,0.298,12.4,17.4,250,0.0496,29.8,0.248],
+  "Cranberry Juice (100%)":[5.06,23.5,0,3.04,12.9,0.0228,0.0455,0.23,0.132,2.53,0,8.35,20.2,0.632,15.2,32.9,195,0.253,139,0.253],
+  "Grapefruit Juice":[4.94,69.9,0,0.0988,0,0.104,0.0494,0.571,0.0494,24.7,0,19,34.6,0.272,19.8,37,319,0.198,76.6,0.247],
+  "Pineapple Juice":[0,25,0,0.05,0.75,0.145,0.0525,0.497,0.25,45,0,8.25,32.5,0.775,30,20,325,0.275,172,0.25],
+  "Green Veggie Juice (V8 style)":[85,132,0,2.48,14.8,0.121,0.0802,1.75,0.173,51,0,19.7,34,0.68,26.7,46.2,450,0.292,165,0.486],
+  "Whole Milk":[112,0,3.17,0.171,0.732,0.112,0.412,0.217,0.0878,12.2,1.1,34.9,276,0.0732,24.4,205,322,0.903,61,9.03],
+  "Skim Milk":[149,0,2.94,0.0245,0,0.11,0.446,0.23,0.0906,12.2,1.23,38.2,299,0.0735,26.9,247,382,1.03,31.9,7.59],
+  "Almond Milk (unsweetened)":[103,0,2.4,6.74,0,0.144,0.113,0.18,0.036,2.4,0,0,473,0.84,16.8,24,161,0.168,69.6,0.48],
+  "Soy Milk (plain)":[null,0,2.92,null,null,0.374,0.503,0.401,0.119,null,2.7,null,301,1.12,38.9,77.8,292,null,199,null],
+  "Chocolate Milk":[67.5,2.25,3.25,0.175,0.75,0.0925,0.405,0.312,0.1,12.5,0.825,42.5,280,0.6,32.5,252,418,1.02,162,4.75],
+  "Beer (regular, 12 oz)":[0,0,0,0,0,0.0178,0.089,1.83,0.164,21.4,0.0712,36,14.2,0.0712,21.4,49.8,96.1,0.0356,17.8,2.14],
+  "Light Beer (12 oz)":[0,0,0,0,0,0.0177,0.0531,1.38,0.12,21.2,0.0708,31.2,14.2,0.106,17.7,42.5,74.3,0.0354,21.2,1.42],
+  "Wine (red, 5 oz)":[0,0,0,0,0.588,0.00735,0.0456,0.329,0.0838,1.47,0,8.38,11.8,0.676,17.6,33.8,187,0.206,16.2,0.294],
+  "Wine (white, 5 oz)":[0,0,0,0,0.588,0.00735,0.0221,0.159,0.0735,1.47,0,6.32,13.2,0.397,14.7,26.5,104,0.176,5.88,0.147]
+};
+function _sig3(v){ return v?Number(v.toPrecision(3)):0; }
+// Only known keys with real, non-negative numbers get through (saved data and backups are untrusted).
+function cleanMicros(mi){
+  if(!mi||typeof mi!=='object') return null;
+  var out={}, any=false;
+  MICRO_DEFS.forEach(function(d){
+    var raw=mi[d.k]; if(raw==null||raw===''||typeof raw==='object'||typeof raw==='boolean') return;
+    var v=Number(raw); if(isFinite(v)&&v>=0){ out[d.k]=v; any=true; }
+  });
+  return any?out:null;
+}
+function builtinMicros(name){
+  var row=Object.prototype.hasOwnProperty.call(MICRO_DB,name)?MICRO_DB[name]:null; if(!row) return null;
+  var o={}; MICRO_DEFS.forEach(function(d,i){ if(row[i]!=null) o[d.k]=row[i]; });
+  return o;
+}
+// Copy vitamins from `src` onto a new food row, scaled by `mult` servings. Returns the row.
+function withMicros(item,src,mult){
+  var mi=cleanMicros(src&&src.mi); if(!mi) return item;
+  Object.keys(mi).forEach(function(k){ mi[k]=_sig3(mi[k]*(mult==null?1:mult)); });
+  item.mi=mi; if(src.miPart) item.miPart=1;
+  return item;
+}
+// Sum ingredients ({mi, miPart, qty}). Anything unknown in one ingredient makes the sum partial.
+function combineMicros(ings){
+  var sum={}, seen={}, part=false;
+  ings.forEach(function(ing){
+    var mi=cleanMicros(ing.mi); if(!mi||ing.miPart) part=true;
+    Object.keys(mi||{}).forEach(function(k){ sum[k]=(sum[k]||0)+mi[k]*(ing.qty||1); seen[k]=(seen[k]||0)+1; });
+  });
+  var keys=Object.keys(sum); if(!keys.length) return {};
+  if(keys.some(function(k){ return seen[k]<ings.length; })) part=true;
+  keys.forEach(function(k){ sum[k]=_sig3(sum[k]); });
+  var out={mi:sum}; if(part) out.miPart=1; return out;
+}
+// USDA FoodData Central search row → mi. `per` scales its per-100 g values to the serving shown.
+function usdaMicros(food,per){
+  var by={}; (food.foodNutrients||[]).forEach(function(n){ if(n&&n.value!=null) by[n.nutrientId]=Number(n.value); });
+  var ids={vitA:1106,vitC:1162,vitE:1109,vitK:1185,b1:1165,b2:1166,b3:1167,b6:1175,b12:1178,choline:1180,calcium:1087,iron:1089,magnesium:1090,phosphorus:1091,potassium:1092,zinc:1095,selenium:1103};
+  var o={}; Object.keys(ids).forEach(function(k){ if(by[ids[k]]!=null) o[k]=by[ids[k]]; });
+  if(by[1114]!=null) o.vitD=by[1114]; else if(by[1110]!=null) o.vitD=by[1110]/40;      // mcg, else IU
+  if(by[1190]!=null) o.folate=by[1190]; else if(by[1177]!=null) o.folate=by[1177];     // DFE, else total
+  if(by[1098]!=null) o.copper=by[1098]*1000;                                           // mg → mcg
+  return withMicros({},{mi:o},per).mi||null;
+}
+// Open Food Facts nutriments are in grams. `suffix` must be the basis the calories use.
+function offMicros(n,suffix){
+  var ids={vitA:'vitamin-a',vitC:'vitamin-c',vitD:'vitamin-d',vitE:'vitamin-e',vitK:'vitamin-k',b1:'vitamin-b1',b2:'vitamin-b2',b3:'vitamin-pp',b6:'vitamin-b6',folate:'vitamin-b9',b12:'vitamin-b12',choline:'choline',calcium:'calcium',iron:'iron',magnesium:'magnesium',phosphorus:'phosphorus',potassium:'potassium',zinc:'zinc',copper:'copper',selenium:'selenium'};
+  var o={}; MICRO_DEFS.forEach(function(d){ var v=n[ids[d.k]+suffix]; if(v!=null&&v!=='') o[d.k]=Number(v)*(d.u==='mg'?1e3:1e6); });
+  return withMicros({},{mi:o},1).mi||null;
+}
+FOOD_DB.forEach(function(f){ var mi=builtinMicros(f.n); if(mi) f.mi=mi; });
+
 var USDA_API_KEY='DEMO_KEY';
 // ── Anthropic API key for AI exercise descriptions ──────────────────
 // The key is NOT hard-coded here, so this file is safe to commit/share. It lives only in the
@@ -19487,7 +20164,8 @@ function fetchOpenFoodFacts(query, container){
         fiber:Math.round((n['fiber_serving']||n['fiber_100g']||0)*10)/10,
         sodium:Math.round((n['sodium_serving']||n['sodium_100g']||0)*1000),
         sugar:Math.round((n['sugars_serving']||n['sugars_100g']||0)*10)/10,
-        srv:p.serving_size||'100g'
+        srv:p.serving_size||'100g',
+        mi:offMicros(n,n['energy-kcal_serving']?'_serving':'_100g')
       };
     });
     if(results.length) renderUnifiedResults(results, container, false);
@@ -19564,6 +20242,7 @@ function saveAndAddCreatedFood(saveToMyFoods){
     srv:(el('createFoodServing')?el('createFoodServing').value:'').trim()||'1 serving',
     timing:'other'
   };
+  withMicros(item,{mi:readCreateMicros()},1);
   // Save to My Foods (custom foods list) if requested
   if(saveToMyFoods){
     if(!S.customFoods) S.customFoods=[];
@@ -19578,6 +20257,7 @@ function saveAndAddCreatedFood(saveToMyFoods){
   ['createFoodName','createFoodServing','createFoodCal','createFoodPro',
    'createFoodCarb','createFoodFat','createFoodFiber','createFoodSodium','createFoodSugar']
     .forEach(function(id){var e2=el(id);if(e2)e2.value='';});
+  renderCreateMicroInputs(true);
   closeModal('unifiedSearchModal');
   showToast(saveToMyFoods?'💾 Saved to My Foods & added to cart':'🛒 Added: '+name.slice(0,25));
 }
@@ -19809,7 +20489,7 @@ function renderAlcoholCard(){
   var today=new Date(); today.setHours(0,0,0,0);
   var weekKeys=[]; for(var i=0;i<7;i++){ var d=new Date(today); d.setDate(today.getDate()-i); weekKeys.push(dKey(d)); }
   var wk=_scanAlcohol(weekKeys), td=_scanAlcohol([dKey(today)]);
-  var calGoal=getEffectiveTDEE();
+  var calGoal=getCalTarget();
   var pctWeek=(calGoal>0)?Math.round(wk.cals/(calGoal*7)*100):0;
   var col=wk.drinks===0?'var(--gr)':wk.drinks<=7?'var(--ye)':wk.drinks<=14?'var(--or)':'var(--re)';
   var note=wk.drinks===0?'Alcohol-free week — great for recovery, sleep & fat loss.':
@@ -19888,6 +20568,7 @@ function logBevFromSearch(idx){
   if(b.cal>0){
     S.nutLog[k].snacks=S.nutLog[k].snacks||[];
     var snk={n:b.n+' ('+b.srv+')',cal:b.cal,pro:0,carb:Math.round(b.sugar||0),fat:0,fiber:0,sodium:b.sodium||0,sugar:b.sugar||0,srv:b.srv,timing:'other'};
+    withMicros(snk,{mi:builtinMicros(b.n)},1);
     if(b.cat==='Alcohol'){ snk.isAlcohol=true; snk.alc=b.alcG||14; snk.drinks=b.drinks||1; }
     S.nutLog[k].snacks.push(snk);
   }
@@ -19974,7 +20655,8 @@ function renderMealPlanner(){
               if(!foods.length) return '';
               var em={breakfast:'🌅',lunch:'☀️',dinner:'🌙',snacks:'🍎'}[m]||'🍽️';
               return '<div style="margin-bottom:5px">'+
-                '<div style="font-size:10px;color:var(--mu);font-family:\'DM Mono\',monospace;margin-bottom:2px">'+em+' '+m.toUpperCase()+'</div>'+
+                '<div style="font-size:10px;color:var(--mu);font-family:\'DM Mono\',monospace;margin-bottom:2px">'+em+' '+m.toUpperCase()+
+                  '<button data-plan-meal="'+idx+'-'+m+'" onclick="applyMealPlan('+idx+',\''+jsArg(todayK)+'\',\''+m+'\')" style="margin-left:8px;background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.4);border-radius:7px;color:#a78bfa;font-size:11px;padding:6px 10px;cursor:pointer">+ Log this meal</button></div>'+
                 foods.map(function(f){
                   return '<div style="font-size:11px;color:#ccc;padding:1px 0">'+escapeHtml(f.n)+' <span style="color:var(--mu)">'+escapeHtml(f.cal)+'cal</span></div>';
                 }).join('')+
@@ -20029,13 +20711,15 @@ function saveMealPlan(){
   showToast('✅ Meal plan "'+name+'" saved!');
 }
 
-function applyMealPlan(planIdx, dateKey){
+// onlyMeal logs one meal of the plan as it is eaten; without it the whole day is logged.
+function applyMealPlan(planIdx, dateKey, onlyMeal){
   var plan=S.mealPlans&&S.mealPlans[planIdx]; if(!plan) return;
   if(!S.nutLog) S.nutLog={};
   if(!S.nutLog[dateKey]) S.nutLog[dateKey]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   var log=S.nutLog[dateKey];
   // Merge (add) plan meals into the day — don't overwrite existing logs
   ['breakfast','lunch','dinner','snacks'].forEach(function(m){
+    if(onlyMeal&&m!==onlyMeal) return;
     if(!log[m]) log[m]=[];
     (plan.meals[m]||[]).forEach(function(f){
       // Avoid exact duplicates
@@ -20046,7 +20730,7 @@ function applyMealPlan(planIdx, dateKey){
   saveS();
   closeModal('mealPlannerModal');
   buildNutritionPage();
-  showToast('✅ "'+plan.name+'" applied to today!');
+  showToast(onlyMeal?'✅ '+onlyMeal.charAt(0).toUpperCase()+onlyMeal.slice(1)+' logged':'✅ "'+plan.name+'" applied to today!');
 }
 
 function deleteMealPlan(idx){
@@ -20102,6 +20786,7 @@ function switchUnifiedTab(tab, btn){
   if(tab==='meals') renderMyMeals();
   if(tab==='restaurant') renderRestaurantTab('');
   if(tab==='create'){
+    renderCreateMicroInputs();
     // Don't clear if prefillCreateName already set a value
     var nameInp=el('createFoodName');
     if(nameInp&&!nameInp.value) nameInp.value='';
@@ -20117,9 +20802,12 @@ function fetchUSDAUnified(query, container){
   fetch(url).then(function(r){return r.json();}).then(function(data){
     if(!data.foods||!data.foods.length){fetchOpenFoodFacts(query,container);return;}
     var results=data.foods.slice(0,10).map(function(food){
-      var gn=function(id){var n=food.foodNutrients&&food.foodNutrients.find(function(x){return x.nutrientId===id;});return n?Math.round((n.value||0)*10)/10:0;};
+      // Search values are always per 100 g (or 100 ml). Branded rows show their label serving, so scale to it.
+      var size=Number(food.servingSize), sized=size>0&&/^(g|grm|gm|ml|mlt)$/i.test(food.servingSizeUnit||'');
+      var per=sized?size/100:1;
+      var gn=function(id){var n=food.foodNutrients&&food.foodNutrients.find(function(x){return x.nutrientId===id;});return n?Math.round((n.value||0)*per*10)/10:0;};
       var cal=Math.round(gn(1008)); if(!cal) return null;
-      return {n:food.description,cal:cal,pro:gn(1003),carb:gn(1005),fat:gn(1004),fiber:gn(1079),sodium:Math.round(gn(1093)),sugar:gn(2000),srv:food.servingSize?(Math.round(food.servingSize*10)/10+(food.servingSizeUnit||'g')):'100g'};
+      return {n:food.description,cal:cal,pro:gn(1003),carb:gn(1005),fat:gn(1004),fiber:gn(1079),sodium:Math.round(gn(1093)),sugar:gn(2000),srv:sized?(Math.round(size*10)/10+(/^m/i.test(food.servingSizeUnit)?'ml':'g')):'100g',mi:usdaMicros(food,per)};
     }).filter(Boolean);
     if(results.length) renderUnifiedResults(results, container, false);
     else fetchOpenFoodFacts(query, container);
@@ -20177,7 +20865,7 @@ function unifiedAddToCart(encodedFood){
   try{
     var f=JSON.parse(decodeURIComponent(encodedFood));
     var meal=el('unifiedMealSel')?el('unifiedMealSel').value:'dinner';
-    addToCart({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'}, meal);
+    addToCart(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'},f,1), meal);
     showToast('🛒 Added: '+f.n.slice(0,25));
   }catch(e){console.warn('unifiedAddToCart failed:',e);}
 }
@@ -20199,6 +20887,7 @@ function unifiedAddToCartQty(encodedFood, qty){
       srv: amt===1 ? f.srv : amt+' × '+f.srv,
       timing:'other'
     };
+    withMicros(item,f,amt);
     addToCart(item, meal);
     showToast('🛒 Added: '+item.n.slice(0,28));
   }catch(e){console.warn('unifiedAddToCartQty failed:',e);}
@@ -20845,7 +21534,7 @@ function addRestItemToMeal(encodedFood){
   try{
     var f=JSON.parse(decodeURIComponent(encodedFood));
     var meal=getRestMeal();
-    addToCart({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'}, meal);
+    addToCart(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,timing:'other'},f,1), meal);
     showToast('Added to '+meal.charAt(0).toUpperCase()+meal.slice(1));
   }catch(e){console.error('addRestItemToMeal',e);}
 }
@@ -20951,6 +21640,113 @@ function renderMicroNutrients(totals){
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// VITAMINS & MINERALS — daily totals (food + ticked supplements)
+// ═══════════════════════════════════════════════════════════════════
+var SUPP_MICRO={vitd:['vitD',1/40],magnesium:['magnesium',1],zinc:['zinc',1],vitc:['vitC',1],vitb12:['b12',1],calcium:['calcium',1],iron:['iron',1]}; // Vitamin D is dosed in IU
+var _vitOpen=false, _vitView='today';
+function _microBand(){ var a=parseInt(S.profile&&S.profile.age)||35; return a>70?3:a>50?2:a>30?1:0; }
+// One day: totals, supplement share, and how many foods leave each nutrient unknown.
+function dayMicros(k){
+  var out={tot:{},supp:{},unknown:{},foods:0,noData:[]};
+  MICRO_DEFS.forEach(function(d){ out.tot[d.k]=0; out.supp[d.k]=0; out.unknown[d.k]=0; });
+  var log=(S.nutLog&&S.nutLog[k])||{};
+  ['breakfast','lunch','dinner','snacks'].forEach(function(m){
+    (log[m]||[]).forEach(function(f){
+      if(!f) return;
+      var mi=cleanMicros(f.mi); out.foods++;
+      if(!mi) out.noData.push(String(f.n||'Food'));
+      MICRO_DEFS.forEach(function(d){
+        if(mi&&mi[d.k]!=null) out.tot[d.k]+=mi[d.k];
+        if(!mi||mi[d.k]==null||f.miPart) out.unknown[d.k]++;
+      });
+    });
+  });
+  var sl=(S.suppLog&&S.suppLog[k])||{};
+  Object.keys(SUPP_MICRO).forEach(function(id){
+    var e=sl[id]; if(!e||!e.taken) return;
+    var amt=(Number(e.dose)||suppDose(id))*SUPP_MICRO[id][1], key=SUPP_MICRO[id][0];   // old ticks stored no dose
+    if(!(amt>0)) return;
+    out.supp[key]+=amt; out.tot[key]+=amt;
+  });
+  return out;
+}
+// Average of the days with food logged among the 7 before today (today isn't finished yet).
+function weekMicros(){
+  var days=[], out={tot:{},supp:{},unknown:{},foods:0,noData:[],days:0};
+  for(var i=1;i<=7;i++){ var d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-i); var r=dayMicros(dKey(d)); if(r.foods) days.push(r); }
+  out.days=days.length;
+  MICRO_DEFS.forEach(function(d){
+    ['tot','supp','unknown'].forEach(function(p){
+      var sum=days.reduce(function(a,r){return a+r[p][d.k];},0);
+      out[p][d.k]=p==='unknown'?sum:days.length?sum/days.length:0;
+    });
+  });
+  days.forEach(function(r){ out.foods+=r.foods; out.noData=out.noData.concat(r.noData); });
+  return out;
+}
+function microRows(r){
+  var b=_microBand(), sex=(S.profile&&S.profile.gender)==='female'?'f':'m';
+  return MICRO_DEFS.map(function(d){
+    var goal=d[sex][b], v=r.tot[d.k], ul=Array.isArray(d.ul)?d.ul[b]:d.ul;
+    var over=(ul&&v>ul)?'total':(d.ulSupp&&r.supp[d.k]>d.ulSupp)?'supp':'';
+    return {d:d,v:v,goal:goal,ul:over==='supp'?d.ulSupp:ul,pct:Math.round(v/goal*100),over:over,met:v>=goal,atLeast:r.unknown[d.k]>0};
+  });
+}
+function _microNum(v){ return _sig3(v).toLocaleString('en-US'); }
+function toggleVitamins(){ _vitOpen=!_vitOpen; renderVitaminCard(); }
+function setVitaminView(v){ _vitView=v; renderVitaminCard(); }
+function renderVitaminCard(){
+  var body=el('nutVitBody'); if(!body) return;
+  var today=dayMicros(dKey(new Date())), week=_vitView==='week', r=week?weekMicros():today;
+  var tr=microRows(today), met=tr.filter(function(x){return x.met;}).length, overN=tr.filter(function(x){return x.over;}).length;
+  el('nutVitSummary').innerHTML='Today '+met+' of '+tr.length+' reached'+(overN?' <span style="color:var(--re)">· '+overN+' over limit</span>':'');
+  el('nutVitArrow').textContent=_vitOpen?'▲':'▼';
+  el('nutVitToggle').setAttribute('aria-expanded',_vitOpen?'true':'false');
+  body.style.display=_vitOpen?'block':'none';
+  if(!_vitOpen){ body.innerHTML=''; return; }
+  var tab=function(v,l){ var on=_vitView===v; return '<button type="button" aria-pressed="'+on+'" onclick="setVitaminView(\''+v+'\')" style="flex:1;padding:9px;border-radius:8px;font-size:12px;cursor:pointer;border:1px solid '+(on?'var(--gr)':'var(--b2)')+';background:'+(on?'rgba(34,197,94,.12)':'none')+';color:'+(on?'var(--gr)':'var(--mu)')+'">'+l+'</button>'; };
+  var html='<div style="display:flex;gap:6px;margin-bottom:10px">'+tab('today','Today so far')+tab('week','7-day average')+'</div>';
+  var note=function(t){ return '<div style="font-size:11px;color:var(--mu);line-height:1.5;margin-bottom:10px">'+t+'</div>'; };
+  var hasSupp=MICRO_DEFS.some(function(d){return r.supp[d.k]>0;});
+  if(week&&!r.days){ body.innerHTML=html+note('No food logged in the last 7 days before today. The average appears tomorrow, once you’ve logged a day.'); return; }
+  if(!week&&!r.foods&&!hasSupp){ body.innerHTML=html+note('Log food to see today’s vitamins and minerals.'); return; }
+  if(week) html+=note('Average of '+r.days+' logged day'+(r.days===1?'':'s')+' in the last 7, not counting today. One low day is fine; this is the number to watch.');
+  if(r.noData.length){
+    var cnt={}; r.noData.forEach(function(n){ cnt[n]=(cnt[n]||0)+1; });
+    var names=Object.keys(cnt), shown=names.slice(0,4).map(function(n){ return escapeHtml(n)+(cnt[n]>1?' ×'+cnt[n]:''); }).join(', ');
+    html+='<div style="font-size:11px;color:var(--ye);line-height:1.5;margin-bottom:10px;overflow-wrap:anywhere">No vitamin data for '+r.noData.length+' of '+r.foods+' foods: '+shown+(names.length>4?' and '+(names.length-4)+' more':'')+'. Real totals are probably higher.</div>';
+  }
+  // Over a limit first, then furthest from the target.
+  var rows=microRows(r).sort(function(a,b){ return (b.over?1:0)-(a.over?1:0)||a.pct-b.pct; });
+  html+=rows.map(function(x){
+    var d=x.d, col=x.over?'var(--re)':x.met?'var(--gr)':x.pct>=70?'var(--ye)':'var(--or)';
+    var iu=d.k==='vitD'?' ('+Math.round(x.v*40).toLocaleString('en-US')+' IU)':'';
+    var line=x.over?(x.over==='supp'?'Supplements are above the '+_microNum(x.ul)+' '+d.u+' limit for supplements':'Above the '+_microNum(x.ul)+' '+d.u+' upper limit')
+      :x.met?'':'Good sources: '+d.src;
+    return '<div data-micro="'+d.k+'" style="margin-bottom:10px">'+
+      '<div class="fbet" style="font-size:11px;margin-bottom:3px;gap:8px"><span>'+escapeHtml(d.l)+'</span>'+
+        '<span style="font-family:\'DM Mono\',monospace;font-size:10px;color:var(--mu);text-align:right">'+(x.atLeast?'≥ ':'')+_microNum(x.v)+iu+' / '+_microNum(x.goal)+' '+d.u+' · <span style="color:'+col+'">'+x.pct+'%</span></span></div>'+
+      '<div class="ctrk"><div class="cfill" style="width:'+Math.min(100,x.pct)+'%;background:'+col+'"></div></div>'+
+      (line?'<div style="font-size:10px;color:'+(x.over?'var(--re)':'var(--mu)')+';margin-top:3px">'+line+'</div>':'')+
+    '</div>';
+  }).join('');
+  html+=note((rows.some(function(x){return x.atLeast;})?'≥ means some foods don’t list that nutrient. ':'')+'Includes supplements you tick off below. Targets are the National Academies daily values for your age and sex; food values are USDA or label estimates. Iodine isn’t tracked.');
+  body.innerHTML=html;
+}
+// Optional label values on the Create Food form.
+function renderCreateMicroInputs(clear){
+  var box=el('createFoodMicros'); if(!box) return;
+  if(!box.children.length) box.innerHTML=MICRO_DEFS.map(function(d){
+    return '<div><label for="createMi_'+d.k+'">'+escapeHtml(d.l)+' ('+d.u+')</label><input type="number" inputmode="decimal" min="0" step="any" id="createMi_'+d.k+'" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--b2);background:var(--s3);color:#fff;font-size:13px;box-sizing:border-box"></div>';
+  }).join('');
+  if(clear){ MICRO_DEFS.forEach(function(d){ el('createMi_'+d.k).value=''; }); el('createFoodMicroBox').open=false; }
+}
+function readCreateMicros(){
+  var o={}; MICRO_DEFS.forEach(function(d){ var i=el('createMi_'+d.k); if(i&&i.value!=='') o[d.k]=i.value; });
+  return o;
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // TDEE BREAKDOWN CARD (Batch 5)
 // ═══════════════════════════════════════════════════════════════════
 function openCalBudgetModal(){
@@ -20964,8 +21760,8 @@ function openCalBudgetModal(){
   var levelLabel={sedentary:'Sedentary (desk job, minimal movement)',light:'Lightly Active (1-3 light workouts/week)',moderate:'Moderately Active (3-5 workouts/week)',active:'Very Active (hard training 6-7 days/week)'}[level]||'Moderate';
   var multiplier=mult[level]||1.55;
   var tdee=Math.round(bmr*multiplier);
-  var calGoal=S.calTarget||tdee;
-  var deficit=tdee-calGoal;
+  var maint=getEffectiveTDEE(), calGoal=getCalTarget(), own=getCustomCalTarget();
+  var deficit=maint-calGoal;
   var _wuCB=getWeightUnit();
   var weeklyLbs=(deficit*7/3500);
   var weeklyDisp=(_wuCB==='kg'?weeklyLbs/2.205:weeklyLbs).toFixed(2);
@@ -21006,8 +21802,9 @@ function openCalBudgetModal(){
         '<div style="color:var(--mu)">At maintenance → weight stays stable, performance focus</div>'+
       '</div>'+
       '<div style="background:#111;border-radius:6px;padding:10px;font-family:\'DM Mono\',monospace;font-size:11px;color:'+(deficit>=0?'var(--gr)':'var(--or)')+'">'+
-        'Your target: <strong>'+calGoal+' cal/day</strong><br>'+
-        'Difference from TDEE: '+(deficit>=0?'−'+deficit+' deficit':'+'+(Math.abs(deficit))+' surplus')+'<br>'+
+        (maint!==tdee?'Adaptive maintenance: '+maint+' cal/day<br>':'')+
+        'Your target: <strong>'+calGoal+' cal/day</strong> '+(own?'(set by you)':'(automatic)')+'<br>'+
+        'Difference from maintenance: '+(deficit>=0?'−'+deficit+' deficit':'+'+(Math.abs(deficit))+' surplus')+'<br>'+
         'Projected rate: ~'+Math.abs(weeklyDisp)+' '+_wuCB+'/week '+(deficit>=0?'lost':'gained')+
       '</div>'+
     '</div>'+
@@ -21070,7 +21867,7 @@ function renderTDEECard(calGoal, adjustedCalGoal, activityBurn, totals){
         '<div>BMR = (10 × '+wtKg.toFixed(1)+'kg) + (6.25 × '+htCm.toFixed(0)+'cm) − (5 × '+age+'yrs) '+(gender==='female'?'− 161':'+ 5')+' = <span style="color:var(--ye)">'+bmr+' cal</span></div>'+
         '<div>TDEE = '+bmr+' × '+((mult[level]||1.55))+' ('+levelLabel+') = <span style="color:var(--ye)">'+tdee+' cal</span></div>'+
         (_adaptInfo&&_adaptInfo.ready?'<div>📊 Adaptive TDEE (last '+escapeHtml(_adaptInfo.intakeDays)+' days of your data): <span style="color:#c4b5fd">'+effTdee+' cal</span> — used as your baseline</div>':'')+
-        (WEIGHT_GOAL()<wt?'<div>Goal deficit applied (−'+Math.max(0,effTdee-calGoal)+' cal/day)</div>':'')+
+        (getCustomCalTarget()?'<div>Your own target: '+calGoal+' cal ('+(effTdee>=calGoal?'−':'+')+Math.abs(effTdee-calGoal)+' vs maintenance)</div>':WEIGHT_GOAL()<wt?'<div>Goal deficit applied (−'+Math.max(0,effTdee-calGoal)+' cal/day)</div>':'')+
         (activityBurn>0?'<div>Workout burn: +'+activityBurn+' cal → Adjusted goal: <span style="color:var(--gr)">'+adjustedCalGoal+' cal</span></div>':'')+
         '<div style="margin-top:6px;opacity:.7">At '+Math.abs(deficit)+' cal/day '+(deficit>0?'deficit':'surplus')+': ~'+Math.abs(parseFloat(weeklyRateDisp))+' '+_wuT+'/week</div>'+
       '</div>';
@@ -21163,7 +21960,7 @@ function renderAdaptiveTdeeCard(){
       '<div style="font-size:11px;color:#bbb;line-height:1.6">Calibrated from your last <b>'+escapeHtml(a.intakeDays)+' logged days</b> (avg '+escapeHtml(a.avgIntake)+' cal) vs your weight trend (<b style="color:#c4b5fd">'+trendSign+trendDisp+' '+getWeightUnit()+'/wk</b>, '+trendDir+').</div>'+
       '<div style="margin-top:8px;font-size:10px;font-family:DM Mono,monospace"><span style="color:'+confCol+'">● '+a.confidence.toUpperCase()+' CONFIDENCE</span>'+(a.clamped?'<span style="color:var(--mu)"> · capped to a sane range</span>':'')+'</div>'+
       '<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:'+(on?'rgba(167,139,250,.1)':'rgba(255,255,255,.03)')+';border:1px solid '+(on?'rgba(167,139,250,.3)':'var(--b1)')+';font-size:11px;color:'+(on?'#c4b5fd':'var(--mu)')+';line-height:1.5">'+
-        (on?'✓ Your calorie goal now follows this estimate — recalibrated every time you log.':'Toggle on to use this as your calorie goal instead of the textbook formula.')+'</div>';
+        (getCustomCalTarget()?'You set your own calorie target, so this only updates your maintenance estimate.':on?'✓ Your calorie goal now follows this estimate — recalibrated every time you log.':'Toggle on to use this as your calorie goal instead of the textbook formula.')+'</div>';
   } else {
     var ad=a||{intakeDays:0,weightPts:0,span:0};
     var calPct=Math.min(100,Math.round((ad.intakeDays/10)*100));
@@ -21258,10 +22055,7 @@ function calcNutScore(k){
       totals.cal+=f.cal||0; totals.pro+=f.pro||0; totals.fiber+=f.fiber||0;
     });
   });
-  var calGoal=getEffectiveTDEE(); var goalWt=WEIGHT_GOAL();
-  var curWt=S.weights.length?S.weights[S.weights.length-1].w:230;
-  if(curWt>goalWt) calGoal=Math.max(calGoal-500,Math.round(calGoal*0.8));
-  calGoal=Math.max(1400,calGoal);
+  var calGoal=getCalTarget();
   var proGoal=getMacroGoals(calGoal).pro;
   var fiberGoal=(S.profile&&S.profile.gender)==='female'?25:30;
   var waterTotalMl=((log.waterLog||[]).reduce(function(a,e){return a+(e.ml||0)*(e.hydrationRatio!=null?e.hydrationRatio:1.0);},0));
@@ -21510,11 +22304,14 @@ function buildRunNutritionBanner(){
 // ═══════════════════════════════════════════════════════════════════
 var _cpType='shake';
 function selCpType(t){_cpType=t;document.querySelectorAll('[data-cptype]').forEach(function(b){b.classList.toggle('active',b.dataset.cptype===t);});}
+// Quick-protein buttons → built-in food and how many of its servings the button stands for.
+var PROTEIN_PRESET_MICROS={'Whey Shake':['Whey Protein Powder',1.07],'Chicken Breast (6oz)':['Chicken Breast (cooked)',1.7],'Eggs x2':['Eggs (large)',2],'Tuna (can)':['Tuna (canned in water)',1.65],'Greek Yogurt':['Greek Yogurt (plain, 0%)',1.7],'Ground Beef 4oz (90%)':['Ground Beef 90% lean',1.13]};
 function logProteinItem(name,cal,pro,carb,fat,fiber,qty,type){
   var k=dKey(new Date());
   if(!S.nutLog)S.nutLog={};
   if(!S.nutLog[k])S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   var item={n:name,cal:cal,pro:pro,carb:carb,fat:fat,fiber:fiber||0,sodium:0,sugar:0,srv:'1 serving',timing:'protein',ptype:type||'shake'};
+  var pm=PROTEIN_PRESET_MICROS[name]; if(pm) withMicros(item,{mi:builtinMicros(pm[0])},pm[1]);
   // Shake/liquid protein also logs to water
   if(type==='shake'){
     var mlAmt=300; // ~10oz for average shake
@@ -21676,12 +22473,8 @@ function buildNutritionPage(){
   var waterGoalOz=getWaterGoalOz();
   var waterGoalMl=Math.round(waterGoalOz*29.574);
 
-  // TDEE-based calorie goal (adaptive when enabled, else Mifflin-St Jeor)
-  var calGoal = getEffectiveTDEE();
-  // Apply goal-weight deficit if losing weight (max 500 cal deficit)
-  var goalWt=WEIGHT_GOAL(), curWt=S.weights.length?S.weights[S.weights.length-1].w:230;
-  if(curWt > goalWt) calGoal = Math.max(calGoal - 500, Math.round(calGoal * 0.8));
-  calGoal = Math.max(1400, calGoal); // floor: never below 1400
+  // The athlete's own target, or the automatic one
+  var calGoal = getCalTarget();
 
   // Macro goals from preset
   var macroGoals = getMacroGoals(calGoal);
@@ -21699,8 +22492,10 @@ function buildNutritionPage(){
   var adaptBadge=el('nutAdaptiveBadge');
   if(adaptBadge){
     var _aInfo=getAdaptiveTDEE();
-    adaptBadge.style.display=(S.prefs&&S.prefs.adaptiveTDEE&&_aInfo&&_aInfo.ready)?'inline':'none';
+    adaptBadge.style.display=(!getCustomCalTarget()&&S.prefs&&S.prefs.adaptiveTDEE&&_aInfo&&_aInfo.ready)?'inline':'none';
   }
+
+  var ownBadge=el('nutCustomCalBadge'); if(ownBadge) ownBadge.style.display=getCustomCalTarget()?'inline':'none';
 
   // Update summary rings
   var calEl=el('nr-cal'); if(calEl) calEl.textContent=Math.round(totals.cal);
@@ -21822,8 +22617,10 @@ function buildNutritionPage(){
     }).join('');
   }
 
+  try{renderVitaminCard();}catch(e){console.warn('renderVitaminCard failed:',e);}
   // Micronutrients, TDEE card, 7-day trend
   renderMicroNutrients(totals);
+  renderCalTargetRows();
   renderTDEECard(calGoal, adjustedCalGoal, activityBurn, totals);
   try{renderAdaptiveTdeeCard();}catch(e){console.warn('renderAdaptiveTdeeCard:',e);}
   renderCalTrend(calGoal);
@@ -22150,7 +22947,7 @@ function confirmServingLog(){
   if(!S.nutLog[k]) S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   var _srvMeal=el('servingMealSel')?el('servingMealSel').value:'dinner';
   if(!S.nutLog[k][_srvMeal])S.nutLog[k][_srvMeal]=[];
-  S.nutLog[k][_srvMeal].push({n:r.name+' ('+eaten+' srv)',cal:Math.round(r.totalCal/r.servings*eaten),pro:Math.round(r.totalPro/r.servings*eaten*10)/10,carb:Math.round(r.totalCarb/r.servings*eaten*10)/10,fat:Math.round(r.totalFat/r.servings*eaten*10)/10,fiber:Math.round((r.totalFiber||0)/r.servings*eaten*10)/10,sodium:Math.round((r.totalSodium||0)/r.servings*eaten),sugar:Math.round((r.totalSugar||0)/r.servings*eaten*10)/10,srv:eaten+' serving'+(eaten!==1?'s':''),timing:'other'});
+  S.nutLog[k][_srvMeal].push(withMicros({n:r.name+' ('+eaten+' srv)',cal:Math.round(r.totalCal/r.servings*eaten),pro:Math.round(r.totalPro/r.servings*eaten*10)/10,carb:Math.round(r.totalCarb/r.servings*eaten*10)/10,fat:Math.round(r.totalFat/r.servings*eaten*10)/10,fiber:Math.round((r.totalFiber||0)/r.servings*eaten*10)/10,sodium:Math.round((r.totalSodium||0)/r.servings*eaten),sugar:Math.round((r.totalSugar||0)/r.servings*eaten*10)/10,srv:eaten+' serving'+(eaten!==1?'s':''),timing:'other'},{mi:r.totalMi,miPart:r.miPart},eaten/r.servings));
   saveS(); closeModal('servingModal'); buildNutritionPage(); showToast('🍳 '+r.name+' logged to '+_srvMeal+'!');
 }
 
@@ -22259,7 +23056,7 @@ function onRBIngSearch(q){
 function addRBIngredientFromDB(enc){
   try{
     var f=JSON.parse(decodeURIComponent(enc));
-    _rbIngredients.push({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1});
+    _rbIngredients.push(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1},f,1));
     renderRBIngredients();
     renderRBTotals();
     var si=el('rbIngSearch'); if(si) si.value='';
@@ -22334,7 +23131,8 @@ function saveBuiltRecipe(){
     tot.fat+=ing.fat*q; tot.fiber+=(ing.fiber||0)*q; tot.sodium+=(ing.sodium||0)*q; tot.sugar+=(ing.sugar||0)*q;
   });
   if(!S.recipes) S.recipes=[];
-  S.recipes.push({id:Date.now(),name:name,servings:srvs,
+  var rmi=combineMicros(_rbIngredients);
+  S.recipes.push({id:Date.now(),name:name,servings:srvs,totalMi:rmi.mi||null,miPart:rmi.miPart||0,
     totalCal:Math.round(tot.cal),totalPro:Math.round(tot.pro*10)/10,totalCarb:Math.round(tot.carb*10)/10,
     totalFat:Math.round(tot.fat*10)/10,totalFiber:Math.round(tot.fiber*10)/10,
     totalSodium:Math.round(tot.sodium),totalSugar:Math.round(tot.sugar*10)/10,
@@ -22376,7 +23174,7 @@ function onMPIngSearch(q){
 function addMPIngredientFromDB(enc){
   try{
     var f=JSON.parse(decodeURIComponent(enc));
-    _rbIngredients.push({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1});
+    _rbIngredients.push(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv,qty:1},f,1));
     renderMPIngredients();
     renderMPTotals();
     var si=el('mpIngSearch'); if(si) si.value='';
@@ -22426,7 +23224,8 @@ function saveMealPrep(){
   var tot={cal:0,pro:0,carb:0,fat:0,fiber:0,sodium:0};
   _rbIngredients.forEach(function(ing){var q=ing.qty||1;tot.cal+=ing.cal*q;tot.pro+=ing.pro*q;tot.carb+=ing.carb*q;tot.fat+=ing.fat*q;tot.fiber+=(ing.fiber||0)*q;tot.sodium+=(ing.sodium||0)*q;});
   if(!S.mealPreps) S.mealPreps=[];
-  S.mealPreps.push({id:Date.now(),name:name,totalPortions:ports,remainingPortions:ports,
+  var pmi=withMicros({},combineMicros(_rbIngredients),1/ports);
+  S.mealPreps.push({id:Date.now(),name:name,perPortionMi:pmi.mi||null,miPart:pmi.miPart||0,totalPortions:ports,remainingPortions:ports,
     perPortionCal:Math.round(tot.cal/ports),perPortionPro:Math.round(tot.pro/ports*10)/10,
     perPortionCarb:Math.round(tot.carb/ports*10)/10,perPortionFat:Math.round(tot.fat/ports*10)/10,
     perPortionFiber:Math.round(tot.fiber/ports*10)/10,perPortionSodium:Math.round(tot.sodium/ports),
@@ -22474,7 +23273,7 @@ function logMealPrepPortion(idx){
   if(!S.nutLog) S.nutLog={};
   if(!S.nutLog[k]) S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   if(!S.nutLog[k][meal]) S.nutLog[k][meal]=[];
-  S.nutLog[k][meal].push({n:mp.name+' (meal prep)',cal:mp.perPortionCal,pro:mp.perPortionPro,carb:mp.perPortionCarb,fat:mp.perPortionFat,fiber:mp.perPortionFiber||0,sodium:mp.perPortionSodium||0,sugar:0,srv:'1 container',timing:'other'});
+  S.nutLog[k][meal].push(withMicros({n:mp.name+' (meal prep)',cal:mp.perPortionCal,pro:mp.perPortionPro,carb:mp.perPortionCarb,fat:mp.perPortionFat,fiber:mp.perPortionFiber||0,sodium:mp.perPortionSodium||0,sugar:0,srv:'1 container',timing:'other'},{mi:mp.perPortionMi,miPart:mp.miPart},1));
   mp.remainingPortions=Math.max(0,mp.remainingPortions-1);
   saveS();
   buildNutritionPage();
@@ -22496,7 +23295,7 @@ function deleteMealPrep(idx){
 // ─────────────────────────────────────────────────────────────────────
 function buildNutHistBar(){
   var el2=el('nutHistBar'); if(!el2) return;
-  var calGoal=getEffectiveTDEE();
+  var calGoal=getCalTarget();
   var today=new Date(); today.setHours(0,0,0,0);
   var days=[]; for(var i=6;i>=0;i--){var d=new Date(today);d.setDate(today.getDate()-i);days.push({d:d,k:dKey(d)});}
   var DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -22594,7 +23393,7 @@ function getRecentFoods(){
       (log[m]||[]).slice().reverse().forEach(function(f){
         if(!seen[f.n]&&recent.length<10){
           seen[f.n]=true;
-          recent.push({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv||'1 serving'});
+          recent.push(withMicros({n:f.n,cal:f.cal,pro:f.pro,carb:f.carb,fat:f.fat,fiber:f.fiber||0,sodium:f.sodium||0,sugar:f.sugar||0,srv:f.srv||'1 serving'},f,1));
         }
       });
     });
@@ -23627,21 +24426,7 @@ function buildRunConsistency(){
   var el2=el('runConsistency'),badge=el('runStreakBadge'); if(!el2) return;
   var runs=S.history.filter(function(h){return h.type==='run';});
 
-  // Compute run streak (consecutive days ending today)
-  var runDates={};
-  runs.forEach(function(r){runDates[r.date]=true;});
-  var streak=0, d=new Date();
-  while(runDates[dKey(d)]){streak++;d.setDate(d.getDate()-1);}
-  var longestStreak=0,cur=0,allDates=Object.keys(runDates).sort();
-  for(var i=0;i<allDates.length;i++){
-    if(i===0){cur=1;}
-    else{
-      var prev=new Date(allDates[i-1]+'T12:00:00'),now2=new Date(allDates[i]+'T12:00:00');
-      var diff=Math.round((now2-prev)/864e5);
-      cur=diff===1?cur+1:1;
-    }
-    if(cur>longestStreak)longestStreak=cur;
-  }
+  var _rs=trainingStreak('run'), streak=_rs.current, longestStreak=_rs.longest;
   if(badge) badge.textContent=streak+' day streak';
 
   // Plan compliance: scheduled run days vs logged runs (last 4 weeks)
@@ -33332,6 +34117,10 @@ function scanFoodsForSupp(suppId){
   });
 }
 
+function suppDose(id){
+  var cfg=(S.suppConfig||[]).find(function(c){return c&&c.id===id;}), def=SUPP_DEFS.find(function(d){return d.id===id;});
+  return Number(cfg?cfg.dose:def&&def.defaultDose)||0;
+}
 function isSuppTakenToday(suppId){
   var today=dKey(new Date());
   return !!(S.suppLog&&S.suppLog[today]&&S.suppLog[today][suppId]&&S.suppLog[today][suppId].taken);
@@ -33342,8 +34131,10 @@ function toggleSuppToday(suppId){
   if(!S.suppLog)S.suppLog={};
   if(!S.suppLog[today])S.suppLog[today]={};
   var cur=S.suppLog[today][suppId]||{taken:false};
-  S.suppLog[today][suppId]={taken:!cur.taken,dose:cur.dose||0};
+  // Keep the dose with the tick, so changing it later doesn't rewrite past days.
+  S.suppLog[today][suppId]={taken:!cur.taken,dose:suppDose(suppId)};
   saveS();
+  try{renderVitaminCard();}catch(e){}
   try{buildSuppTracker();}catch(e){}
   try{buildHomeSupps();}catch(e){}
 }
@@ -33444,7 +34235,10 @@ function saveSuppConfig(){
     return {id:def.id,enabled:enabled,dose:dose};
   });
   S.suppConfig=config;
+  var log=S.suppLog&&S.suppLog[dKey(new Date())];
+  if(log) config.forEach(function(c){ if(log[c.id]&&log[c.id].taken) log[c.id].dose=c.dose; });
   saveS();
+  try{renderVitaminCard();}catch(e){}
   closeModal('suppConfigModal');
   buildSuppTracker();
   showToast('💊 Supplement config saved!');
@@ -33486,7 +34280,7 @@ function updateNewTodayStats(){
       var dk2=dKey(d2), dtype=getDayType(dk2);
       if(dtype==='gym'||dtype==='run'||dtype==='both'){
         planned++;
-        if(S.history.some(function(h){return h.date===dk2&&(h.type==='gym'||h.type==='run');})) done++;
+        if(S.history.some(function(h){return h.date===dk2&&(isResistanceWorkout(h)||h.type==='run');})) done++;
       }
     }
     wkEl.textContent=done+'/'+planned;
@@ -34034,6 +34828,11 @@ try{ if(typeof _CARDIO_TYPE_BY_NAME!=='undefined') _CARDIO_TYPE_BY_NAME['Treadmi
       <div><label>Sodium (mg)</label><input type="number" inputmode="numeric" id="createFoodSodium" placeholder="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--b2);background:var(--s3);color:#fff;font-size:13px;box-sizing:border-box"></div>
       <div><label>Sugar (g)</label><input type="number" inputmode="decimal" id="createFoodSugar" placeholder="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--b2);background:var(--s3);color:#fff;font-size:13px;box-sizing:border-box"></div>
     </div>
+    <details id="createFoodMicroBox" style="margin-bottom:12px">
+      <summary style="font-size:12px;color:var(--mu);cursor:pointer;padding:8px 0">Vitamins &amp; minerals (optional)</summary>
+      <div style="font-size:11px;color:var(--mu);margin-bottom:8px;line-height:1.5">Copy what the label lists, per serving. Leave the rest blank: blank counts as unknown, not zero.</div>
+      <div class="g2" id="createFoodMicros"></div>
+    </details>
     <div style="display:flex;gap:8px">
       <button onclick="saveAndAddCreatedFood(false)" class="btn btn-g bfw" style="flex:1">🛒 Add to Cart</button>
       <button onclick="saveAndAddCreatedFood(true)" class="btn btn-p bfw" style="flex:1">💾 Save &amp; Add</button>
@@ -34333,6 +35132,16 @@ try{ if(typeof _CARDIO_TYPE_BY_NAME!=='undefined') _CARDIO_TYPE_BY_NAME['Treadmi
 </div></div>
 
 <!-- WORKOUT SUMMARY MODAL -->
+<div class="mo" id="coachModal"><div class="md">
+  <div class="mh"></div><button class="mc" onclick="closeModal('coachModal')">✕</button>
+  <div class="mt">📋 WEEKLY COACH SUMMARY</div>
+  <div style="font-size:12px;color:var(--mu);margin-bottom:10px;line-height:1.5">Fill in the blanks at the bottom, then share or copy it. Your edits here are not saved. Labs, blood pressure, medication and notes are left out.</div>
+  <textarea id="coachText" aria-label="Weekly coach summary" spellcheck="false" style="height:52vh;font-size:16px;line-height:1.45;resize:none"></textarea>
+  <div style="display:flex;gap:10px;margin-top:12px">
+    <button class="btn btn-p" style="flex:1" onclick="shareCoachSummary()">📤 Share</button>
+    <button class="btn btn-g" style="flex:1" onclick="copyCoachSummary()">📋 Copy</button>
+  </div>
+</div></div>
 <div class="mo" id="sumModal"><div class="md">
   <div class="mh"></div>
   <button class="mc" onclick="closeWorkoutSummary()">✕</button>

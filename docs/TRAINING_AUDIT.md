@@ -436,3 +436,14 @@ Made at the user's request. Where it differs from the sections above, this secti
 - **Earlier load for compound lifts** (`earlyLoadReps`). On an 8–12 range a compound lift (`isMainStrengthMovement`) earns its next load at 10 reps on every set when the step is small for the load: Epley still leaves at least 8 reps at the new weight (bench 135 → 140 qualifies; 60 → 65 doesn't). Isolation and accessory work, and steps too big for the load, still need 12. The card says "10 on all sets → add weight (compound lift, small step)".
 
 Verification: 293 browser checks pass, including three new ones (picker groups and recommendation line; the rep ladder and early load; training groups, hinge-free upper pools and the deadlift / front-squat swaps). Two older double-progression checks were updated from one-rep steps to the new rungs and the compound early load. Service-worker shell cache advanced to v33.
+
+## December 22, 2026 addendum: streaks and weekly scores
+
+- **Home workouts count** as lifting in the week score, the Goals weekly schedule, the Plan week summary, the Progress week count, perfect weeks and the lifting streak. The week score counts days lifted, so gym and home on one day is one.
+- **A streak is training days in a row with no missed planned day between them** (`trainingStreak`). A planned rest day neither breaks nor adds to it. Today counts once trained and is never a miss.
+- **A rest day was planned** when, by the end of that day, the day was set to Rest or the weekly schedule in force on that date had no gym or run day (`plannedDayType`). Gym or home training on a planned run day keeps the overall streak, as before.
+- **Marking a missed day as Rest afterwards does not save the streak.** The day keeps its original plan in `dayConfig[k].planned` (`keepPlannedType`). Rest settings made before this version carry no date and are taken as planned.
+- **Schedule changes apply from the day they are made** (`S.schedLog`, `noteSchedule`). Days before this version are judged by the schedule in force when it was first opened, because older schedules were never stored.
+- History is not changed; `schedLog` and `planned` are only added.
+
+Verification: 300 browser checks pass, including seven new ones.

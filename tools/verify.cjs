@@ -744,6 +744,82 @@ let server, browser;
       removeWaterEntry(today,0);check(S.nutLog[today].water===0,'water removal');
       check(JSON.parse(localStorage.getItem(SK)).nutLog[today].water===0,'water not persisted');
     });
+    // ── Vitamins and minerals. Made-up profile and foods. ──
+    const near=(a,b,what)=>check(Math.abs(a-b)<=Math.abs(b)*0.011+1e-9,`${what}: ${a} not ${b}`);
+    const vitReset=(age=30,gender='male')=>{ reset(); _nutCart=[]; S.nutLog={}; S.suppLog={}; S.suppConfig=[]; Object.assign(S.profile,{age,gender}); _vitOpen=true; _vitView='today'; };
+    const vitRow=key=>{ renderVitaminCard(); const r=el('nutVitBody').querySelector(`[data-micro="${key}"]`); return r?r.textContent:''; };
+    test('vitamins follow a food through search, cart, quantity and log', () => {
+      vitReset(); const k=dKey(new Date()), milk=FOOD_DB.find(f=>f.n==='Milk (2%)');
+      near(milk.mi.calcium,293,'USDA calcium in a cup of 2% milk'); near(milk.mi.vitD,2.93,'its vitamin D');
+      el('unifiedMealSel').value='lunch'; unifiedAddToCartQty(encodeURIComponent(JSON.stringify(milk)),2); commitCart();
+      near(S.nutLog[k].lunch[0].mi.calcium,586,'doubled'); near(milk.mi.calcium,293,'built-in food changed');
+      check(/586 \/ 1,000 mg/.test(vitRow('calcium'))&&/59%/.test(vitRow('calcium'))&&!/≥/.test(vitRow('calcium')),vitRow('calcium'));
+      check(/5\.86 \(234 IU\) \/ 15 mcg/.test(vitRow('vitD')),vitRow('vitD'));
+      near(getRecentFoods()[0].mi.calcium,586,'recent foods'); removeFood(k,'lunch',0); check(!vitRow('calcium'),'removed food still counted');
+    });
+    test('every built-in food with vitamins has a full, valid row', () => {
+      Object.keys(MICRO_DB).forEach(n=>{ const r=MICRO_DB[n]; check(r.length===MICRO_DEFS.length&&r.every(v=>v===null||(isFinite(v)&&v>=0)),n);
+        check(FOOD_DB.some(f=>f.n===n)||BEVERAGE_DB.some(f=>f.n===n),'no such food: '+n); });
+      check(FOOD_DB.every(f=>f.mi),'food without vitamins: '+FOOD_DB.filter(f=>!f.mi).map(f=>f.n));
+      Object.values(PROTEIN_PRESET_MICROS).forEach(p=>check(builtinMicros(p[0]),'preset '+p[0]));
+    });
+    test('foods without vitamin data are named and totals become at-least', () => {
+      vitReset(); const k=dKey(new Date());
+      S.nutLog[k]={breakfast:[{n:'Eggs (large)',cal:78,mi:builtinMicros('Eggs (large)')}],lunch:[{n:'<b>Mystery</b> stew',cal:400},{n:'Label bar',cal:200,mi:{iron:2}}],dinner:[],snacks:[]};
+      check(/≥/.test(vitRow('calcium'))&&/≥/.test(vitRow('iron')),'unknown shown as exact'); near(dayMicros(k).tot.iron,2.595,'iron');
+      check(/No vitamin data for 1 of 3 foods: <b>Mystery<\/b> stew/.test(el('nutVitBody').textContent)&&!el('nutVitBody').querySelector('b'),'warning or escaping');
+      S.nutLog[k].lunch=[{n:'Bad',cal:1,mi:{calcium:'<img>',iron:-5,zinc:'3',junk:9,vitC:[4]}}]; const t=dayMicros(k).tot;
+      check(t.zinc===3+builtinMicros('Eggs (large)').zinc&&t.vitC===0&&!('junk' in t)&&isFinite(t.calcium)&&t.iron<1,'bad numbers counted: '+JSON.stringify(t));
+    });
+    test('ticked supplements count once, in the right unit, with their dose kept', () => {
+      vitReset(); const k=dKey(new Date()); S.suppConfig=[{id:'vitd',enabled:true,dose:800},{id:'magnesium',enabled:true,dose:400}];
+      toggleSuppToday('vitd'); check(/20 \(800 IU\) \/ 15 mcg/.test(vitRow('vitD')),vitRow('vitD'));
+      S.suppConfig[0].dose=2000; near(dayMicros(k).tot.vitD,20,'past tick rewritten');
+      S.suppLog[k].vitd.dose=0; near(dayMicros(k).tot.vitD,50,'old tick without a dose');
+      toggleSuppToday('vitd'); check(dayMicros(k).tot.vitD===0,'untick');
+      toggleSuppToday('magnesium'); check(/above the 350 mg limit for supplements/.test(vitRow('magnesium')),vitRow('magnesium'));
+      check(/1 over limit/.test(el('nutVitSummary').textContent),'limit not in header');
+      S.suppLog={}; S.nutLog[k]={lunch:[{n:'Beans',cal:1,mi:{magnesium:500}}]}; check(!/limit/.test(vitRow('magnesium')),'food magnesium flagged');
+    });
+    test('vitamin targets follow age and sex', () => {
+      const goal=(age,sex,key)=>{ vitReset(age,sex); return microRows(dayMicros('x')).find(r=>r.d.k===key).goal; };
+      check(goal(30,'male','magnesium')===400&&goal(31,'male','magnesium')===420,'magnesium at 31');
+      check(goal(30,'female','iron')===18&&goal(51,'female','iron')===8&&goal(55,'female','calcium')===1200&&goal(71,'male','vitD')===20,'women / older adults');
+    });
+    test('7-day average uses only earlier logged days', () => {
+      vitReset(); const day=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n); return dKey(d); };
+      const log=c=>({lunch:[{n:'F',cal:1,mi:{calcium:c}}]});
+      setVitaminView('week'); check(/No food logged/.test(el('nutVitBody').textContent),'empty week');
+      S.nutLog={[day(0)]:log(9000),[day(1)]:log(1000),[day(7)]:log(500),[day(8)]:log(9000)};
+      check(weekMicros().days===2&&weekMicros().tot.calcium===750,JSON.stringify(weekMicros().tot.calcium)); check(/75%/.test(vitRow('calcium')),'view');
+    });
+    test('recipes and meal prep carry vitamins per serving', () => {
+      vitReset(); const k=dKey(new Date()), enc=n=>encodeURIComponent(JSON.stringify(FOOD_DB.find(f=>f.n===n)));
+      openRecipeBuilder(); addRBIngredientFromDB(enc('Milk (2%)')); addRBIngredientFromDB(enc('Oatmeal (dry)')); updateRBQty(0,2); el('rbServings').value='2'; saveBuiltRecipe();
+      const want=(2*293+52)/2; quickLogRecipe(S.recipes[0].id); el('servingCountInp').value='1'; confirmServingLog();
+      const row=S.nutLog[k][el('servingMealSel').value][0]; near(row.mi.calcium,want,'recipe'); check(!row.miPart,'complete recipe marked partial');
+      openMealPrepBuilder(); addMPIngredientFromDB(enc('Milk (2%)')); _rbIngredients.push({n:'Sauce',cal:50,pro:0,carb:5,fat:1,qty:1}); el('mpPortions').value='2'; saveMealPrep();
+      S.nutLog={}; buildNutritionPage(); logMealPrepPortion(0); near(S.nutLog[k].dinner[0].mi.calcium,146.5,'portion');
+      check(S.nutLog[k].dinner[0].miPart===1&&/≥/.test(vitRow('calcium')),'missing ingredient not flagged');
+    });
+    test('created foods keep label vitamins; blanks stay unknown', () => {
+      vitReset(); S.customFoods=[]; switchUnifiedTab('create'); el('createFoodName').value='Fortified bar'; el('createFoodCal').value='200'; el('createMi_calcium').value='260'; el('createMi_iron').value='0';
+      saveAndAddCreatedFood(true); const f=S.customFoods[0];
+      check(JSON.stringify(f.mi)==='{"calcium":260,"iron":0}',JSON.stringify(f.mi)); check(el('createMi_calcium').value==='','form not cleared');
+      check(_nutCart[0].item.mi.calcium===260,'cart'); _nutCart=[];
+    });
+    test('USDA and Open Food Facts rows use the right units and serving', () => {
+      const n=(nutrientId,value)=>({nutrientId,value}), usda=(food)=>{ let got; const f=fetch,r=renderUnifiedResults;
+        window.fetch=()=>({then(a){const v=a({json:()=>({foods:[food]})}); return {then(b){b(v);return {catch(){}};}};}}); renderUnifiedResults=i=>{got=i[0];};
+        try{fetchUSDAUnified('x',null);}finally{window.fetch=f;renderUnifiedResults=r;} return got; };
+      const nut=[n(1008,60),n(1003,10),n(1093,33.3),n(1087,100),n(1110,40),n(1098,0.2)];
+      const b=usda({description:'Yogurt',servingSize:180,servingSizeUnit:'GRM',foodNutrients:nut});
+      check(b.cal===108&&b.pro===18&&b.sodium===60&&b.srv==='180g','branded row not per serving: '+JSON.stringify(b)); near(b.mi.calcium,180,'calcium'); near(b.mi.vitD,1.8,'IU to mcg'); near(b.mi.copper,360,'copper');
+      const g=usda({description:'Yogurt',foodNutrients:nut}); check(g.cal===60&&g.srv==='100g'&&!('iron' in g.mi),'per 100 g row: '+JSON.stringify(g));
+      const o=offMicros({calcium_serving:0.3,'vitamin-d_serving':2.5e-6,iron_100g:0.001},'_serving'); near(o.calcium,300,'OFF calcium'); near(o.vitD,2.5,'OFF vitamin D'); check(!('iron' in o),'mixed bases');
+      bcRenderProduct({product_name:'Milk',serving_size:'240ml',nutriments:{'energy-kcal_serving':120,calcium_serving:0.3}},'123456'); el('bcServings').value='2'; S.nutLog={}; bcLog();
+      near(S.nutLog[dKey(new Date())].snacks[0].mi.calcium,600,'barcode'); S.nutLog={};
+    });
     test('recovery, check-in, goals and supplement toggles persist', () => {
       reset();const k=dKey(new Date());setRecovery(k,'energy',4);check(S.recovery[k].energy===4,'recovery');
       ciMood=4;ciSleep='good';el('checkinWeight').value='210';saveCheckin();check(S.checkins.length===1&&S.checkins[0].mood===4,'check-in');
@@ -3041,6 +3117,216 @@ let server, browser;
       const rdl=swaps('Romanian Deadlift (Dumbbell)'); check(['Deadlifts (Barbell)','Trap Bar Deadlift'].every(n=>rdl.includes(n)),'RDL swap misses deadlifts');
       const sq=swaps('Barbell Back Squat'); check(sq.includes('Barbell Front Squat'),'squat swap misses front squat');
     });
+    // ── Custom calorie target. Made-up profile: 200 lb, 5'10", 40, moderate activity. ──
+    const calProfile=(goal=180)=>{
+      reset(); S.weights=[{date:dKey(new Date()),w:200}];
+      Object.assign(S.profile,{heightIn:70,age:40,gender:'male',activityLevel:'moderate',goalWeight:goal,weightUnit:'lbs'});
+      S.nutLog={[dKey(new Date())]:{breakfast:[{n:'Test meal',cal:900,pro:60,carb:80,fat:30}],lunch:[],dinner:[],snacks:[]}};
+    };
+    // Every number the app shows as the calorie target, read from the rendered pages.
+    const shownTargets=()=>{
+      buildHomePage(); buildNutritionPage(); buildNutHistBar(); buildBodyPage(); buildNutritionProgressTab(); openCalBudgetModal();
+      const num=(id,re)=>{ const m=el(id).textContent.match(re); return m?+m[1]:'missing in '+id; };
+      const out={
+        home:num('page-home',/900 \/ (\d+) cal/), ring:num('nr-cal-goal',/(\d+)/), bar:num('nutMacroBars',/900 \/ (\d+) cal/),
+        budget:num('tdeeBreakdownContent',/^(\d+)TODAY/), row:num('tdeeBreakdownCard',/Daily target: (\d+)/), week:num('nutHistBar',/Goal: (\d+)/),
+        score:num('nutScoreBreakdown',/900 \/ (\d+) cal/), chart:num('calDeficitChart',/Target: (\d+)/), explainer:num('calBudgetModalBody',/Your target: (\d+)/),
+      };
+      openMetaModal('deficit'); out.body=num('metaModalTitle',/\((\d+) cal target/);
+      ['calBudgetModal','metaInfoModal'].forEach(closeModal);
+      return out;
+    };
+    const allShow=(n)=>{ const s=shownTargets(), off=Object.keys(s).filter(k=>s[k]!==n); check(!off.length,`expected ${n}: `+JSON.stringify(s)); };
+    test('automatic calorie target is unchanged and the same on every screen', () => {
+      calProfile(180); const m=getEffectiveTDEE();
+      check(m===2826,'maintenance formula moved: '+m);
+      check(getCalTarget()===2326,'cut target: '+getCalTarget()); allShow(2326);
+      S.profile.goalWeight=200; check(getCalTarget()===m,'at goal: '+getCalTarget());
+      S.weights[0].w=100; S.profile.goalWeight=90; Object.assign(S.profile,{heightIn:60,age:80,activityLevel:'sedentary'});
+      check(getCalTarget()===1400,'1400 floor: '+getCalTarget());
+    });
+    test('own calorie target reaches every screen and goes back to automatic', () => {
+      calProfile(); openCalTargetModal(); check(el('calTargetAutoBtn').style.display==='none','reset offered with nothing to reset');
+      el('calTargetInp').value='1950'; updateCalTargetWarning();
+      check(el('calTargetWarn').style.display==='none','1950 warned: '+el('calTargetWarn').textContent);
+      el('calTargetSaveBtn').click();
+      check(JSON.parse(localStorage.getItem('pf_v4')).calTarget===1950,'not saved'); allShow(1950);
+      check(el('nr-pro-goal').textContent.includes(getMacroGoals(1950).pro+'g'),'macros ignore the target');
+      S.weights.push({date:dKey(new Date()),w:170}); allShow(1950);
+      openCalTargetModal(); el('calTargetAutoBtn').click();
+      check(!('calTarget' in JSON.parse(localStorage.getItem('pf_v4'))),'still stored'); allShow(getAutoCalTarget());
+    });
+    test('own target wins over the adaptive engine, which stops claiming it', () => {
+      calProfile(); S.prefs.adaptiveTDEE=true; const real=getAdaptiveTDEE;
+      getAdaptiveTDEE=()=>({ready:true,tdee:2600,delta:0,confidence:'high',lbsPerWeek:0,intakeDays:20,avgIntake:2600});
+      try{
+        allShow(2100); check(el('nutAdaptiveBadge').style.display==='inline','adaptive badge missing');
+        S.calTarget=1900; allShow(1900);
+        check(el('nutAdaptiveBadge').style.display==='none'&&el('nutCustomCalBadge').style.display==='inline','badges');
+        check(!/now follows this estimate/.test(el('adaptiveTdeeContent').textContent),'adaptive card claims the target');
+        check(!/Adaptive target in use/.test(el('page-home').textContent),'home claims adaptive');
+      } finally { getAdaptiveTDEE=real; }
+    });
+    test('unsafely low targets warn; impossible ones are refused', () => {
+      calProfile(); openCalTargetModal(); const type=v=>{ el('calTargetInp').value=v; updateCalTargetWarning(); return el('calTargetWarn').style.display==='block'?el('calTargetWarn').textContent:''; };
+      check(/under 1500/.test(type('1499')),'no warning under 1500'); check(/anyway/.test(el('calTargetSaveBtn').textContent),'button unchanged');
+      check(/below your estimated maintenance/.test(type('1825')),'deep cut not flagged'); check(type('1826')==='','1000 below flagged');
+      S.profile.gender='female'; check(!/under/.test(type('1300')),'female floor'); check(/under 1200/.test(type('1199')),'female warning'); S.profile.gender='male';
+      ['','0','-1900','799','6001','abc'].forEach(v=>{ el('calTargetInp').value=v; saveCalTarget(); check(S.calTarget===undefined,'accepted '+v); });
+      type('1300'); saveCalTarget(); check(S.calTarget===1300,'low target clamped'); allShow(1300);
+      check(/under 1500/.test(el('tdeeBreakdownCard').textContent),'warning gone after saving');
+    });
+    test('restore keeps a calorie target, treats blank as automatic, refuses nonsense', () => {
+      calProfile(); S.calTarget=1900; saveS(); const base=localStorage.getItem('pf_v4');
+      const load=v=>{ const d=JSON.parse(base); d.calTarget=v; return validateBackupState(d); };
+      check(_commitRestore(load('1850'))&&S.calTarget===1850,'text number: '+S.calTarget);
+      ['',0,null].forEach(v=>check(_commitRestore(load(v))&&S.calTarget===undefined&&getCalTarget()===getAutoCalTarget(),'blank '+v));
+      const live=localStorage.getItem('pf_v4');
+      ['lots',-5,300,99999,[1900],true,{}].forEach(v=>{ let ok=true; try{load(v);}catch(e){ok=false;} check(!ok,'accepted '+JSON.stringify(v)); });
+      check(localStorage.getItem('pf_v4')===live,'refused backup changed data');
+    });
+    // ── Coach plan import. Made-up plan. ──
+    const planFood=(n,cal,extra)=>Object.assign({n,srv:'1 bowl',cal,pro:30,carb:40,fat:10,fiber:5},extra);
+    const testPlan=o=>JSON.stringify(Object.assign({_type:'pf_plan',v:1,name:'Test plan',
+      settings:{calories:2300,macroPreset:'balanced',activityLevel:'light',focus:'muscle',workoutLength:'standard',autoRotate:true,gymDays:[1,3,5],runDays:[2,6],runProgram:'casual',trackRPE:true,reminders:true},
+      supplements:{vitd:800},days:{'2099-01-03':'run','2099-01-02':'rest'},
+      meals:[{name:'Coach Monday',meals:{breakfast:[planFood('Test oats',500,{mi:{vitC:12,calcium:300},miPart:1})],dinner:[planFood('Test chili',700)]}}]},o));
+    const usePlan=txt=>{ openPlanImport(); previewPlanText(txt); const b=el('planImportApply'); if(b) b.click(); return !!b; };
+    const planErr=()=>el('planImportError').style.display==='none'?'':el('planImportError').textContent;
+    const planLogs=()=>({history:S.history,weights:S.weights,pbs:S.pbs,strength:S.strength,measurements:S.measurements,
+      food:Object.entries(S.nutLog).map(([k,d])=>[k,...['breakfast','lunch','dinner','snacks'].map(m=>d[m]||[])]),
+      sets:Object.entries(S.sessions).flatMap(([k,x])=>Object.entries((x.gym||{}).exercises||{}).flatMap(([i,e])=>e.sets.filter(s=>s.done).map(s=>[k,x.gym.exList[i].n,s.weight,s.reps])))});
+    const planUser=()=>{ calProfile(); buildTodayWorkout(); const g=S.sessions[dKey(vDate)].gym; g.exercises[0].sets[0]=set(135,8);
+      S.history=[history('2026-09-29',[set(100,8)])]; S.mealPlans=[{name:'My own day',meals:{breakfast:[],lunch:[],dinner:[],snacks:[]},created:'2026-01-01'}];
+      S.dayConfig['2099-01-05']={type:'rest',split:'auto',note:'mine'}; migrateState(); saveS(); };
+    test('coach plan previews first, then changes only the plan', () => {
+      planUser(); const stored=localStorage.getItem('pf_v4'), logs=planLogs();
+      openPlanImport(); previewPlanText('Here is your plan:\n'+testPlan()+'\nEnjoy');
+      check(localStorage.getItem('pf_v4')===stored&&!S.calTarget,'preview saved something');
+      const text=el('planImportPreview').textContent;
+      ['Automatic → 2300 cal','Build Muscle','Tue, Sat','800 IU','Sat, Jan 3','Coach Monday'].forEach(x=>check(text.includes(x),'preview lacks '+x+': '+text));
+      el('planImportApply').click(); const d=JSON.parse(localStorage.getItem('pf_v4'));
+      Object.keys(logs).forEach(x=>check(JSON.stringify(planLogs()[x])===JSON.stringify(logs[x]),x+' changed: '+JSON.stringify(logs[x])+' -> '+JSON.stringify(planLogs()[x]))); check(logs.sets.length===1,'no logged set in the fixture');
+      check(d.calTarget===2300&&getCalTarget()===2300&&d.weekFocus==='muscle'&&d.macroPreset==='balanced'&&d.prefs.trackRPE&&d.prefs.remindersOff===false,'settings: '+JSON.stringify(d.prefs));
+      check(String(d.setup.gymDays)==='1,3,5'&&getDayType('2099-01-03')==='run'&&getDayType('2099-01-02')==='rest','schedule');
+      check(String(getSuppEnabled())==='vitd'&&d.suppConfig.find(c=>c.id==='vitd').dose===800,'supplements');
+      check(d.mealPlans.length===2&&d.mealPlans[0].meals.breakfast[0].mi.calcium===300&&d.mealPlans[0].meals.breakfast[0].miPart===1,'menus: '+JSON.stringify(d.mealPlans));
+      check(d.dayConfig['2099-01-05'].note==='mine'&&getDayType('2099-01-05')==='rest','own day lost');
+    });
+    test('importing a plan again adds nothing twice and takes back only its own dates', () => {
+      planUser(); check(usePlan(testPlan()),'nothing to apply');
+      check(!usePlan(testPlan())&&/already matches/.test(el('planImportPreview').textContent),'same plan still offers changes: '+el('planImportPreview').textContent);
+      S.dayConfig['2099-01-02'].type='gym';
+      const next=JSON.stringify({_type:'pf_plan',v:1,days:{'2099-01-10':'run'},meals:[{name:'New Monday',meals:{lunch:[planFood('Test rice',400)]}}]});
+      usePlan(next);
+      check(getDayType('2099-01-02')==='gym','changed day overwritten'); check(!S.dayConfig['2099-01-03'],'old plan date kept'); check(getDayType('2099-01-10')==='run','new date missing');
+      check(S.mealPlans.map(p=>p.name).join()==='New Monday,My own day','menus '+S.mealPlans.map(p=>p.name)); check(S.calTarget===2300,'a part left out of the plan was changed');
+      usePlan(JSON.stringify({_type:'pf_plan',v:1,days:{'2001-01-03':'run'}})); check(!S.dayConfig['2001-01-03'],'past date changed');
+    });
+    test('a meal logged between preview and apply survives', () => {
+      planUser(); openPlanImport(); previewPlanText(testPlan());
+      S.nutLog[dKey(new Date())].lunch.push({n:'Late lunch',cal:300,pro:20,carb:30,fat:8}); saveS();
+      el('planImportApply').click(); check(S.nutLog[dKey(new Date())].lunch.length===1&&S.calTarget===2300,'lost the late lunch');
+    });
+    test('bad plans are refused in plain words and change nothing', () => {
+      planUser(); const stored=localStorage.getItem('pf_v4'), good=JSON.parse(testPlan());
+      const meal=f=>({meals:[{name:'X',meals:{breakfast:[f]}}]});
+      const bad=[['',/No plan/],[testPlan().slice(0,-9)+'}',/incomplete/],['{"a":1}',/not a coach plan/],[JSON.stringify(S),/backup/],[testPlan({v:2}),/newer version/],
+        ...[{calories:300},{calories:'2100'},{focus:'chestcore'},{focus:'constructor'},{gymDays:[1,9]},{gymDays:[1,1]},{runStart:'2026-02-31'},{trackRPE:1}].map(x=>[testPlan({settings:x}),/not a valid/]),
+        [testPlan({supplements:{vitd:-1}}),/dose/],[testPlan({days:{'2099-02-30':'run'}}),/date/],[testPlan({days:{'2099-01-03':'swim'}}),/date/],
+        [testPlan(meal({n:'No numbers'})),/missing cal/],[testPlan(meal(planFood('Neg',-5))),/bad number/],[testPlan(meal(planFood('Bad mi',5,{mi:{vitC:'1'}}))),/vitamin/],[testPlan({meals:[{name:'Y',meals:{brunch:[]}}]}),/unknown meal/]];
+      bad.forEach(([t,re])=>{ openPlanImport(); previewPlanText(t); check(re.test(planErr()),t.slice(0,90)+' gave: '+planErr()); check(el('planImportPreview').style.display==='none'&&!_planPending,'still offered'); });
+      check(localStorage.getItem('pf_v4')===stored,'a refused plan was saved'); check(good.v===1);
+      openPlanImport(); previewPlanText(testPlan({name:'<img src=x onerror=1>',settings:{calories:1300,mystery:1},extra:1}));
+      check(!el('planImportPreview').querySelector('img'),'name not escaped'); check(/under 1500/.test(el('planImportPreview').textContent),'no low-calorie warning'); check(/extra, mystery/.test(el('planImportPreview').textContent),'ignored parts not named');
+    });
+    test('a plan applied mid-workout keeps the logged sets and says the rest may be re-planned', () => {
+      planUser(); vDate=new Date(); vDate.setHours(12); const k=dKey(vDate); S.dayConfig[k]={type:'gym',split:'upper'}; buildTodayWorkout();
+      S.sessions[k].gym.exercises[0].sets[0]=set(135,8); const logs=planLogs(); check(logs.sets.length===2,'fixture'); saveS();
+      openPlanImport(); previewPlanText(testPlan()); check(/may be re-planned/.test(el('planImportPreview').textContent),'no notice');
+      el('planImportApply').click(); check(JSON.stringify(planLogs().sets)===JSON.stringify(logs.sets),JSON.stringify(planLogs().sets)); check(S.sessions[k].gym.trainingFocus==='muscle','not re-planned');
+    });
+    test('one meal of a saved menu can be logged on its own', () => {
+      planUser(); usePlan(testPlan()); const k=dKey(new Date()); S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
+      openMealPlanner(); document.querySelector('[data-plan-meal="0-breakfast"]').click();
+      check(S.nutLog[k].breakfast.length===1&&S.nutLog[k].breakfast[0].mi.vitC===12&&!S.nutLog[k].dinner.length,JSON.stringify(S.nutLog[k])); check(!el('mealPlannerModal').classList.contains('show'),'left open');
+      applyMealPlan(0,k); check(S.nutLog[k].breakfast.length===1&&S.nutLog[k].dinner.length===1,'whole day');
+    });
+    // Streaks and weekly scores. Dates are relative to today, with the week's rest days placed
+    // relative to it too, so the checks give the same result on any day.
+    const ago = n => { const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n); return dKey(d); };
+    const dowAgo = n => new Date(ago(n)+'T12:00:00').getDay();
+    const trained = (n, type='gym') => ({ id: 1000+n*10+type.length, date: ago(n), type, exercises: [], distance: type==='run'?3:0, duration: 30 });
+    // Train every day of the week except the weekdays that fall `restAgo` days ago.
+    const planWeek = (restAgo, extra) => {
+      reset(); S.dayConfig={}; S.prefs.runMode=false; S.setup.runDays=[];
+      S.setup.gymDays=[0,1,2,3,4,5,6].filter(d=>!restAgo.some(n=>dowAgo(n)===d)); Object.assign(S,extra||{}); S.schedLog=[]; noteSchedule();
+    };
+    test('streak: planned rest days neither break nor add to it, on every streak card', () => {
+      planWeek([2,3]);
+      S.history=[0,1,4,5].map(n=>trained(n)); updateStreak();
+      check(S.streak===4&&el('streakRing').textContent==='4','ring '+S.streak);
+      buildStreakDetails(); check(/^4BEST STREAK \(days\)4CURRENT/.test(el('streakDetails').textContent),el('streakDetails').textContent);
+      buildAllTimeStats(); check(/Best streak: 4 training days/.test(el('allTimeStats').textContent),'all-time');
+      buildStreakDisplay(); check(/4OVERALL DAYS.*4GYM \+ HOME DAYS/.test(el('streakDisplay').textContent),el('streakDisplay').textContent);
+      check(_gLongestStreak()===4,'achievement streak');
+      // Today still open: nothing is lost yet.
+      S.history=[1,4,5].map(n=>trained(n)); updateStreak(); check(S.streak===3,'today counted as missed: '+S.streak);
+    });
+    test('streak: a missed planned day still breaks it', () => {
+      planWeek([2]);
+      S.history=[0,1,4,5].map(n=>trained(n)); updateStreak(); // 2 days ago = rest, 3 days ago = missed
+      check(S.streak===2,'missed day ignored: '+S.streak);
+      S.history=[2,3].map(n=>trained(n)); updateStreak(); check(S.streak===0,'missed yesterday: '+S.streak);
+    });
+    test('streak: a day set to Rest in time is planned, one marked Rest afterwards is not', () => {
+      planWeek([]);
+      S.history=[0,1,3,4].map(n=>trained(n)); S.dayConfig[ago(2)]={type:'rest'};
+      check(trainingStreak().current===4,'rest set on the day itself: '+trainingStreak().current);
+      S.dayConfig={}; openDayModal(ago(2)); setDType('rest'); saveDayConfig();
+      check(getDayType(ago(2))==='rest','the calendar must show the edit');
+      check(trainingStreak().current===2,'late rest saved the streak: '+trainingStreak().current);
+      // Today through the same buttons is in time.
+      openDayModal(ago(0)); setDType('rest'); saveDayConfig(); check(plannedDayType(ago(0))==='rest'&&!S.dayConfig[ago(0)].planned,'today');
+    });
+    test('streak: changing the weekly schedule does not re-judge past days', () => {
+      planWeek([2]);
+      S.schedLog=[{from:'',gym:S.setup.gymDays.slice().sort(),run:[]}];
+      S.history=[0,1,3,4].map(n=>trained(n)); check(trainingStreak().current===4,'before');
+      const old=S.setup.gymDays.slice();
+      S.setup.gymDays=[0,1,2,3,4,5,6]; saveS();
+      check(S.schedLog.length===2&&S.schedLog[1].from===ago(0),'change not recorded: '+JSON.stringify(S.schedLog));
+      check(trainingStreak().current===4,'old rest day became a miss');
+      S.setup.gymDays=old; saveS(); check(S.schedLog.length===1,'changing back must leave no entry');
+      // The reverse: a day that was missed stays missed after it leaves the schedule.
+      planWeek([]); S.history=[0,1,3,4].map(n=>trained(n));
+      S.setup.gymDays=[0,1,2,3,4,5,6].filter(d=>d!==dowAgo(2)); saveS();
+      check(trainingStreak().current===2,'missed day excused: '+trainingStreak().current);
+    });
+    test('streak: gym and run streaks each follow their own planned days', () => {
+      planWeek([]); S.prefs.runMode=true; S.setup.gymDays=[dowAgo(0),dowAgo(2)]; S.setup.runDays=[dowAgo(1),dowAgo(3)]; S.schedLog=[]; noteSchedule();
+      S.history=[trained(0,'home'),trained(1,'run'),trained(2),trained(3,'run')];
+      check(trainingStreak('gym').current===2&&trainingStreak('run').current===2&&trainingStreak().current===4,JSON.stringify([trainingStreak('gym'),trainingStreak('run')]));
+      S.history=S.history.filter(h=>h.date!==ago(1)); check(trainingStreak('run').current===0,'missed run ignored');
+    });
+    test('history and saved state survive the streak update; old saves gain only the schedule log', () => {
+      planWeek([2]); S.history=[0,1,3].map(n=>trained(n)).concat(trained(1,'home')); delete S.schedLog;
+      const before=JSON.stringify([S.history,S.dayConfig,S.setup]);
+      migrateState(); updateStreak(); buildGoalsPage(); saveS();
+      check(JSON.stringify([S.history,S.dayConfig,S.setup])===before,'state rewritten');
+      check(S.schedLog.length===1&&S.schedLog[0].from==='','baseline entry');
+      S.schedLog='broken'; noteSchedule(); check(S.schedLog.length===1,'malformed log not repaired');
+    });
+    test('week score counts home workouts, one per day', () => {
+      planWeek([]); S.setup.gymDays=[1,2,3,4]; S.nutLog={};
+      const score=()=>{ buildWeeklyScorecard(); const t=el('weeklyScorecard').textContent; return t.match(/(\d+\/4)GYM \+ HOME.*?(\d+)Week Score/).slice(1).join(' '); };
+      S.history=[trained(0)]; const gym=score(); check(gym==='1/4 14','gym: '+gym);
+      S.history=[trained(0,'home')]; check(score()===gym,'home: '+score());
+      S.history=[trained(0),trained(0,'home')]; check(score()===gym,'same day counted twice: '+score());
+      S.history=[trained(0,'run')]; check(score()==='0/4 0','a run counted as lifting: '+score());
+      S.setup.gymDays=[dowAgo(0)]; S.history=[trained(0,'home')]; buildActiveGoals();
+      check(/1 \/ 1 sessions/.test(el('goalsActiveList').textContent),'Goals weekly schedule');
+    });
     reset(); saveS();
     return results;
   });
@@ -3050,6 +3336,119 @@ let server, browser;
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
     results.push({name:`phone page ${id}`,pass:!overflow,error:overflow?'horizontal overflow':undefined});
   }
+  // Weekly coach summary. Every number here is made up.
+  results.push(...await page.evaluate(async () => {
+    const results = [], keep = S, share = navigator.share, clip = navigator.clipboard;
+    const test = async (name, fn) => { try { await fn(); results.push({ name, pass: true }); } catch (e) { results.push({ name, pass: false, error: e.message }); } };
+    const check = (ok, msg) => { if (!ok) throw new Error(msg); };
+    const today = '2026-10-22'; // a Thursday: weeks start Sep 28, Oct 5, Oct 12, Oct 19
+    const fresh = () => {
+      S = initS(); migrateState(); S.weights = []; S.weekFocus = 'tone'; S.setup.gymDays = [1,2,4,5]; S.setup.runDays = [6];
+      S.profile.goalWeight = 170; S.dayConfig = {}; S.sessions = {}; S.schedLog = []; noteSchedule();
+    };
+    const week = (text, label) => { const t = text.split('\n\n').find(b => b.startsWith('WEEK OF ' + label)); check(t, 'no week ' + label + ' in:\n' + text); return t; };
+    const has = (text, line) => check(text.split('\n').includes(line), `missing "${line}" in:\n${text}`);
+    const set = (weight, reps, extra) => ({ weight: String(weight), reps: String(reps), type: 'wk', done: true, ...extra });
+    const lift = (date, sets, extra) => ({ id: Date.parse(date), date, type: 'gym', gymId: S.activeGymId, cardioMins: 20, exercises: [{ name: 'Bench Press (Barbell)', sets }], ...extra });
+    const food = (cal, pro) => ({ lunch: [{ n: 'Test meal', cal, pro }] });
+
+    await test('coach summary: weekly averages count only logged days', () => {
+      fresh();
+      S.weights = [{date:'2026-10-05',w:201},{date:'2026-10-12',w:200},{date:'2026-10-14',w:199},{date:'2026-10-18',w:198}];
+      S.measurements = [{date:'2026-10-13',waist:38.5}];
+      S.nutLog = {'2026-10-12':food(2000,150),'2026-10-13':food(2200,170),'2026-10-14':food(300,20)};
+      S.recovery = {'2026-10-12':{sleepH:7,energy:4},'2026-10-13':{sleepH:8,soreness:2}};
+      const w = week(buildCoachSummary(today), 'OCT 12');
+      has(w, 'Weight: 199 lbs average, 3 weigh-ins (-2 from the week before)');
+      has(w, 'Waist: 38.5 in (Oct 13)');
+      has(w, 'Food: 2,100 cal and 160 g protein a day, 2 of 7 days logged (1 day under 500 cal left out)');
+      has(w, 'Sleep: 7.5 h a night, 2 of 7 nights logged');
+      has(w, 'Recovery check-ins, 1 to 5 (soreness 5 is worst): energy 4 (1 day), soreness 2 (1 day)');
+    });
+    await test('coach summary: missing data reads as missing, never zero', () => {
+      fresh(); const text = buildCoachSummary(today), w = week(text, 'OCT 5');
+      ['Weight: not logged','Waist: not measured','Food: not logged','Workouts: 0 done, 4 planned','Runs: 0 done, 1 planned','Cardio: none logged','Sleep: not logged','Recovery check-ins, 1 to 5 (soreness 5 is worst): not logged'].forEach(l => has(w, l));
+      has(text, 'No main lifts logged'); check(text.includes('Daily targets: '+getAutoCalTarget().toLocaleString('en-US')+' cal (automatic), '), text);
+      check(!/NaN|undefined|null|Infinity/.test(text), text);
+      ['Steps a day (not tracked in the app): ____','Energy, 1 to 5: ____','Hunger, 1 to 5: ____','Soreness, 1 to 5 (5 is worst): ____','Pain, where and how bad: ____'].forEach(l => has(text, l));
+    });
+    await test('coach summary: the week in progress is marked and today\'s food waits', () => {
+      fresh(); S.nutLog = {'2026-10-21':food(2000,150),'2026-10-22':food(900,40)};
+      const w = week(buildCoachSummary(today), 'OCT 19 (so far)');
+      has(w, 'Food: 2,000 cal and 150 g protein a day, 1 of 3 days logged');
+      has(w, 'Workouts: 0 done, 4 planned (3 up to today)');
+      has(week(buildCoachSummary('2026-10-19'), 'OCT 19 (so far)'), 'Food: no finished days yet');
+    });
+    await test('coach summary: workouts, day changes, runs and unsaved sessions', () => {
+      fresh(); S.dayConfig['2026-10-16'] = { type: 'rest' };
+      S.history = [lift('2026-10-12',[set(150,8)]), lift('2026-10-13',[set(100,8)],{type:'home',gymId:'home',cardioMins:10}),
+        {id:1,date:'2026-10-17',type:'run',distance:3.1,duration:30,status:'completed'},{id:2,date:'2026-10-18',type:'run',distance:9,duration:90,status:'skipped'}];
+      S.sessions['2026-10-15'] = { gym: { exercises: { 0: { sets: [set(150,8)] } } } };
+      const w = week(buildCoachSummary(today), 'OCT 12');
+      has(w, 'Workouts: 2 done, 3 planned, 1 at home, 1 started but not saved');
+      has(w, 'Runs: 1 done, 1 planned'); has(w, 'Cardio: 30 min in workouts, running 3.1 mi in 30 min');
+      S.prefs.runMode = false; S.history = [];
+      check(!/^Runs:/m.test(buildCoachSummary(today)), 'run line shown with running off');
+    });
+    await test('coach summary: main lifts use comparable work sets, gym and home apart', () => {
+      fresh();
+      S.history = [lift('2026-09-29',[set(150,8),set(300,5,{type:'wu'})]), lift('2026-10-13',[set(155,8),set(155,9),set(400,3,{spec:true}),set(400,3,{done:false})]),
+        lift('2026-10-14',[set(100,10)],{type:'home',gymId:'home'}), lift('2026-10-23',[set(500,5)])];
+      const text = buildCoachSummary(today);
+      has(text, 'Bench Press (Barbell): 150 x 8 | none | 155 x 9 | none');
+      has(text, 'Bench Press (Barbell) (home): none | none | 100 x 10 | none');
+    });
+    await test('coach summary: an imported plan sets the target and leaves past weeks as planned', () => {
+      fresh(); S.schedLog = []; S.setup.gymDays = [1,2,4,5]; S.setup.runDays = [6]; noteSchedule();
+      const now = dKey(new Date()), weekAgo = coachWeeks(now, 2)[0][0], label = _coachDate(weekAgo).toUpperCase();
+      openPlanImport(); previewPlanText(JSON.stringify({_type:'pf_plan',v:1,settings:{calories:2300,macroPreset:'balanced',gymDays:[1,3],runDays:[2,4,6]}}));
+      el('planImportApply').click();
+      check(S.schedLog.length === 2 && S.schedLog[1].from === now, 'schedule change not dated: ' + JSON.stringify(S.schedLog));
+      const text = buildCoachSummary(now), w = week(text, label);
+      has(w, 'Workouts: 0 done, 4 planned'); has(w, 'Runs: 0 done, 1 planned');
+      has(text, 'Daily targets: 2,300 cal (set by you), ' + getMacroGoals(2300).pro + ' g protein');
+    });
+    await test('coach summary: kg and cm follow the unit setting', () => {
+      fresh(); S.profile.weightUnit = 'kg'; S.weights = [{date:'2026-10-12',w:200}]; S.measurements = [{date:'2026-10-12',waist:40}];
+      const w = week(buildCoachSummary(today), 'OCT 12');
+      has(w, 'Weight: 90.7 kg average, 1 weigh-in'); has(w, 'Waist: 101.6 cm (Oct 12)');
+    });
+    await test('coach summary: labs, blood pressure, medication, notes and name stay out', () => {
+      fresh(); S.profile.name = 'ZZNAME'; S.health = [{date:'2026-10-12',sys:987,dia:876,a1c:76.5}];
+      S.suppLog = {'2026-10-12':{ZZMED:true}}; S.suppConfig = [{id:'ZZMED',name:'ZZMED'}]; S.workoutNotes = {'2026-10-12':'ZZNOTE'};
+      S.history = [lift('2026-10-12',[set(150,8)],{notes:'ZZNOTE'})]; S.checkins = [{week:'2026-10-12',mood:3,soreness:3,sleep:'ok',notes:'ZZNOTE'}];
+      const text = buildCoachSummary(today);
+      check(!/ZZ|987|876|76\.5|blood|medic/i.test(text), text);
+    });
+    await test('coach summary: building it changes no saved data', () => {
+      fresh(); S.history = [lift('2026-10-12',[set(150,8)])]; const before = JSON.stringify(S);
+      buildCoachSummary(today); check(JSON.stringify(S) === before, 'state changed');
+    });
+    const setNav = (key, value) => Object.defineProperty(navigator, key, { value, configurable: true });
+    const settle = () => new Promise(r => setTimeout(r, 20));
+    await test('coach summary: buttons open it, share edits, and a cancelled share stays quiet', async () => {
+      fresh(); let shared = null, copied = null;
+      const buttons = [...document.querySelectorAll('button[onclick="openCoachSummary()"]')];
+      check(buttons.length === 2, 'expected the Settings and Goals buttons');
+      setNav('clipboard', { writeText: t => { copied = t; return Promise.resolve(); } });
+      setNav('share', d => { shared = d; return Promise.resolve(); });
+      buttons[0].click(); check(el('coachModal').classList.contains('show'), 'not opened');
+      check(el('coachText').value.startsWith('WEEKLY COACH SUMMARY'), 'empty text');
+      el('coachText').value += '\nEDITED'; el('coachModal').querySelector('.btn-p').click(); await settle();
+      check(shared && shared.text.endsWith('EDITED') && copied === null, 'edit not shared');
+      setNav('share', () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' }))); shareCoachSummary(); await settle();
+      check(copied === null, 'cancelled share copied');
+      setNav('share', () => Promise.reject(new Error('blocked'))); shareCoachSummary(); await settle();
+      check(copied && copied.endsWith('EDITED'), 'failed share did not copy');
+      copied = null; setNav('share', undefined); shareCoachSummary(); await settle();
+      check(copied && copied.endsWith('EDITED'), 'no share sheet: did not copy');
+      closeModal('coachModal');
+    });
+    delete navigator.share; delete navigator.clipboard;
+    if (navigator.share !== share || navigator.clipboard !== clip) results.push({ name: 'coach summary: browser share and copy restored', pass: false });
+    S = keep;
+    return results;
+  }));
   const modalResults=await page.evaluate(()=>{
     const results=[];
     for(const m of document.querySelectorAll('.mo')){
@@ -3080,6 +3479,7 @@ let server, browser;
   await page.reload();await page.waitForTimeout(2300);
   results.push({name:'reload retains selected goal',pass:await page.evaluate(()=>S.weekFocus==='tone')});
   // Export through the app's own Export button path and keep the downloaded file.
+  await page.evaluate(()=>{S.calTarget=1900;saveS();});
   const downloadPromise=page.waitForEvent('download');await page.evaluate(()=>exportData());
   const exported=fs.readFileSync(await (await downloadPromise).path(),'utf8');
   results.push({name:'export holds gym, home and run history',pass:['gym','home','run'].every(t=>JSON.parse(exported).history.some(h=>h.type===t))});
@@ -3090,13 +3490,14 @@ let server, browser;
   await (await chooserPromise).setFiles({name:'bad-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(badFile))});
   await page.waitForTimeout(300);
   results.push({name:'malformed Home backup refused without touching saved data',pass:await page.evaluate(b=>!document.querySelector('#confirmModal.show')&&localStorage.getItem(SK)===b,before)});
-  await page.evaluate(()=>{S.history=[];S.nutLog={};saveS();});
+  await page.evaluate(()=>{S.history=[];S.nutLog={};delete S.calTarget;saveS();});
   chooserPromise=page.waitForEvent('filechooser');await page.evaluate(()=>importData());
   const chooser=await chooserPromise;await chooser.setFiles({name:'test-backup.json',mimeType:'application/json',buffer:Buffer.from(exported)});
   const confirmShown=await page.waitForSelector('#confirmModal.show',{timeout:5000}).then(()=>true,()=>false);
   if(confirmShown){await page.locator('#confirmModal button').filter({hasText:/confirm|yes|restore/i}).last().click();await page.waitForTimeout(200);}
   else results.push({name:'exported backup accepted by import',pass:false,error:await page.evaluate(()=>(el('toast')||{}).textContent||'restore prompt never shown')});
   results.push({name:'backup with Gym + Home + Run restored through real file picker',pass:await page.evaluate(()=>S.weekFocus==='tone'&&S.history.length===3&&['gym','home','run'].every(t=>S.history.some(h=>h.type===t))&&S.history.find(h=>h.type==='gym').notes==='backup regression'&&S.history.find(h=>h.type==='gym').exercises[0].sets[0].weight==='100'&&S.history.find(h=>h.type==='home').notes==='home backup'&&Object.values(S.nutLog).some(d=>d&&d.lunch&&d.lunch[0]&&d.lunch[0].n==='Backup meal'))});
+  results.push({name:'own calorie target survives export and import',pass:await page.evaluate(()=>S.calTarget===1900&&getCalTarget()===1900&&el('nr-cal-goal').textContent==='/ 1900')});
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await page.context().setOffline(true);await page.reload();
   await page.waitForFunction(()=>typeof S!=='undefined'&&S.weekFocus==='tone');
