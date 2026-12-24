@@ -183,6 +183,13 @@ persisted to `localStorage`. No backend, no accounts, no analytics.
     still `running` from more than `TIMER_STALE_MS` (12 h) ago is treated as abandoned and
     cleared; an expired countdown is only credited if it expired within
     `CARDIO_CREDIT_WINDOW_MS` (2 h), so nothing implausible is ever written to history.
+- **Coach plan import** (Settings → Import Coach Plan). A private `{_type:'pf_plan', v:1}` JSON
+  file with optional `settings`, `supplements`, `days` and `meals` parts. It merges, unlike a
+  backup restore: `PLAN_SETTINGS` is the allowlist, `parsePlanText` checks the file, `applyPlanTo`
+  changes a copy and lists the differences, and `applyPendingPlan` writes through `_commitRestore`.
+  Logged data must stay out of reach. Dates and menus it added are marked (`planDay`,
+  `fromPlan`), so the next import replaces only those. **Never commit a real plan file**: the
+  repository is public.
 - **Service worker** (`sw.js`): network-first for the page (always-fresh online), cache-first
   for assets, offline fallback. Bump `CACHE_VERSION` on every deploy so clients force-update.
 

@@ -3109,6 +3109,73 @@ let server, browser;
       ['lots',-5,300,99999,[1900],true,{}].forEach(v=>{ let ok=true; try{load(v);}catch(e){ok=false;} check(!ok,'accepted '+JSON.stringify(v)); });
       check(localStorage.getItem('pf_v4')===live,'refused backup changed data');
     });
+    // ── Coach plan import. Made-up plan. ──
+    const planFood=(n,cal,extra)=>Object.assign({n,srv:'1 bowl',cal,pro:30,carb:40,fat:10,fiber:5},extra);
+    const testPlan=o=>JSON.stringify(Object.assign({_type:'pf_plan',v:1,name:'Test plan',
+      settings:{calories:2300,macroPreset:'balanced',activityLevel:'light',focus:'muscle',workoutLength:'standard',autoRotate:true,gymDays:[1,3,5],runDays:[2,6],runProgram:'casual',trackRPE:true,reminders:true},
+      supplements:{vitd:800},days:{'2099-01-03':'run','2099-01-02':'rest'},
+      meals:[{name:'Coach Monday',meals:{breakfast:[planFood('Test oats',500,{mi:{vitC:12,calcium:300},miPart:1})],dinner:[planFood('Test chili',700)]}}]},o));
+    const usePlan=txt=>{ openPlanImport(); previewPlanText(txt); const b=el('planImportApply'); if(b) b.click(); return !!b; };
+    const planErr=()=>el('planImportError').style.display==='none'?'':el('planImportError').textContent;
+    const planLogs=()=>({history:S.history,weights:S.weights,pbs:S.pbs,strength:S.strength,measurements:S.measurements,
+      food:Object.entries(S.nutLog).map(([k,d])=>[k,...['breakfast','lunch','dinner','snacks'].map(m=>d[m]||[])]),
+      sets:Object.entries(S.sessions).flatMap(([k,x])=>Object.entries((x.gym||{}).exercises||{}).flatMap(([i,e])=>e.sets.filter(s=>s.done).map(s=>[k,x.gym.exList[i].n,s.weight,s.reps])))});
+    const planUser=()=>{ calProfile(); buildTodayWorkout(); const g=S.sessions[dKey(vDate)].gym; g.exercises[0].sets[0]=set(135,8);
+      S.history=[history('2026-09-29',[set(100,8)])]; S.mealPlans=[{name:'My own day',meals:{breakfast:[],lunch:[],dinner:[],snacks:[]},created:'2026-01-01'}];
+      S.dayConfig['2099-01-05']={type:'rest',split:'auto',note:'mine'}; migrateState(); saveS(); };
+    test('coach plan previews first, then changes only the plan', () => {
+      planUser(); const stored=localStorage.getItem('pf_v4'), logs=planLogs();
+      openPlanImport(); previewPlanText('Here is your plan:\n'+testPlan()+'\nEnjoy');
+      check(localStorage.getItem('pf_v4')===stored&&!S.calTarget,'preview saved something');
+      const text=el('planImportPreview').textContent;
+      ['Automatic → 2300 cal','Build Muscle','Tue, Sat','800 IU','Sat, Jan 3','Coach Monday'].forEach(x=>check(text.includes(x),'preview lacks '+x+': '+text));
+      el('planImportApply').click(); const d=JSON.parse(localStorage.getItem('pf_v4'));
+      Object.keys(logs).forEach(x=>check(JSON.stringify(planLogs()[x])===JSON.stringify(logs[x]),x+' changed: '+JSON.stringify(logs[x])+' -> '+JSON.stringify(planLogs()[x]))); check(logs.sets.length===1,'no logged set in the fixture');
+      check(d.calTarget===2300&&getCalTarget()===2300&&d.weekFocus==='muscle'&&d.macroPreset==='balanced'&&d.prefs.trackRPE&&d.prefs.remindersOff===false,'settings: '+JSON.stringify(d.prefs));
+      check(String(d.setup.gymDays)==='1,3,5'&&getDayType('2099-01-03')==='run'&&getDayType('2099-01-02')==='rest','schedule');
+      check(String(getSuppEnabled())==='vitd'&&d.suppConfig.find(c=>c.id==='vitd').dose===800,'supplements');
+      check(d.mealPlans.length===2&&d.mealPlans[0].meals.breakfast[0].mi.calcium===300&&d.mealPlans[0].meals.breakfast[0].miPart===1,'menus: '+JSON.stringify(d.mealPlans));
+      check(d.dayConfig['2099-01-05'].note==='mine'&&getDayType('2099-01-05')==='rest','own day lost');
+    });
+    test('importing a plan again adds nothing twice and takes back only its own dates', () => {
+      planUser(); check(usePlan(testPlan()),'nothing to apply');
+      check(!usePlan(testPlan())&&/already matches/.test(el('planImportPreview').textContent),'same plan still offers changes: '+el('planImportPreview').textContent);
+      S.dayConfig['2099-01-02'].type='gym';
+      const next=JSON.stringify({_type:'pf_plan',v:1,days:{'2099-01-10':'run'},meals:[{name:'New Monday',meals:{lunch:[planFood('Test rice',400)]}}]});
+      usePlan(next);
+      check(getDayType('2099-01-02')==='gym','changed day overwritten'); check(!S.dayConfig['2099-01-03'],'old plan date kept'); check(getDayType('2099-01-10')==='run','new date missing');
+      check(S.mealPlans.map(p=>p.name).join()==='New Monday,My own day','menus '+S.mealPlans.map(p=>p.name)); check(S.calTarget===2300,'a part left out of the plan was changed');
+      usePlan(JSON.stringify({_type:'pf_plan',v:1,days:{'2001-01-03':'run'}})); check(!S.dayConfig['2001-01-03'],'past date changed');
+    });
+    test('a meal logged between preview and apply survives', () => {
+      planUser(); openPlanImport(); previewPlanText(testPlan());
+      S.nutLog[dKey(new Date())].lunch.push({n:'Late lunch',cal:300,pro:20,carb:30,fat:8}); saveS();
+      el('planImportApply').click(); check(S.nutLog[dKey(new Date())].lunch.length===1&&S.calTarget===2300,'lost the late lunch');
+    });
+    test('bad plans are refused in plain words and change nothing', () => {
+      planUser(); const stored=localStorage.getItem('pf_v4'), good=JSON.parse(testPlan());
+      const meal=f=>({meals:[{name:'X',meals:{breakfast:[f]}}]});
+      const bad=[['',/No plan/],[testPlan().slice(0,-9)+'}',/incomplete/],['{"a":1}',/not a coach plan/],[JSON.stringify(S),/backup/],[testPlan({v:2}),/newer version/],
+        ...[{calories:300},{calories:'2100'},{focus:'chestcore'},{focus:'constructor'},{gymDays:[1,9]},{gymDays:[1,1]},{runStart:'2026-02-31'},{trackRPE:1}].map(x=>[testPlan({settings:x}),/not a valid/]),
+        [testPlan({supplements:{vitd:-1}}),/dose/],[testPlan({days:{'2099-02-30':'run'}}),/date/],[testPlan({days:{'2099-01-03':'swim'}}),/date/],
+        [testPlan(meal({n:'No numbers'})),/missing cal/],[testPlan(meal(planFood('Neg',-5))),/bad number/],[testPlan(meal(planFood('Bad mi',5,{mi:{vitC:'1'}}))),/vitamin/],[testPlan({meals:[{name:'Y',meals:{brunch:[]}}]}),/unknown meal/]];
+      bad.forEach(([t,re])=>{ openPlanImport(); previewPlanText(t); check(re.test(planErr()),t.slice(0,90)+' gave: '+planErr()); check(el('planImportPreview').style.display==='none'&&!_planPending,'still offered'); });
+      check(localStorage.getItem('pf_v4')===stored,'a refused plan was saved'); check(good.v===1);
+      openPlanImport(); previewPlanText(testPlan({name:'<img src=x onerror=1>',settings:{calories:1300,mystery:1},extra:1}));
+      check(!el('planImportPreview').querySelector('img'),'name not escaped'); check(/under 1500/.test(el('planImportPreview').textContent),'no low-calorie warning'); check(/extra, mystery/.test(el('planImportPreview').textContent),'ignored parts not named');
+    });
+    test('a plan applied mid-workout keeps the logged sets and says the rest may be re-planned', () => {
+      planUser(); vDate=new Date(); vDate.setHours(12); const k=dKey(vDate); S.dayConfig[k]={type:'gym',split:'upper'}; buildTodayWorkout();
+      S.sessions[k].gym.exercises[0].sets[0]=set(135,8); const logs=planLogs(); check(logs.sets.length===2,'fixture'); saveS();
+      openPlanImport(); previewPlanText(testPlan()); check(/may be re-planned/.test(el('planImportPreview').textContent),'no notice');
+      el('planImportApply').click(); check(JSON.stringify(planLogs().sets)===JSON.stringify(logs.sets),JSON.stringify(planLogs().sets)); check(S.sessions[k].gym.trainingFocus==='muscle','not re-planned');
+    });
+    test('one meal of a saved menu can be logged on its own', () => {
+      planUser(); usePlan(testPlan()); const k=dKey(new Date()); S.nutLog[k]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
+      openMealPlanner(); document.querySelector('[data-plan-meal="0-breakfast"]').click();
+      check(S.nutLog[k].breakfast.length===1&&S.nutLog[k].breakfast[0].mi.vitC===12&&!S.nutLog[k].dinner.length,JSON.stringify(S.nutLog[k])); check(!el('mealPlannerModal').classList.contains('show'),'left open');
+      applyMealPlan(0,k); check(S.nutLog[k].breakfast.length===1&&S.nutLog[k].dinner.length===1,'whole day');
+    });
     reset(); saveS();
     return results;
   });

@@ -1727,6 +1727,8 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
   <button class="btn bsm" style="flex:1;background:rgba(148,163,184,.12);border-color:var(--b2);color:#94a3b8" onclick="importFromText()">&#128203; Paste Backup</button>
 </div>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:10px">Export = download full backup JSON. Import = restore from backup file.</div>
+<button class="btn bsm bfw" style="background:rgba(245,196,0,.12);border-color:rgba(245,196,0,.35);color:var(--ye);margin-bottom:6px" onclick="openPlanImport()">&#128203; Import Coach Plan</button>
+<div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:10px;line-height:1.5">Adds targets, schedule and menus from a plan file. Unlike a backup, it never touches your logged workouts, food or weight.</div>
 
 <div class="slbl">&#128202; Export &amp; Reports</div>
 <div style="font-size:10px;color:var(--mu);font-family:DM Mono,monospace;margin-bottom:8px;line-height:1.5">Spreadsheet-friendly CSVs and a printable summary &mdash; for a coach, doctor, or your own records.</div>
@@ -2172,6 +2174,16 @@ button.sopt{display:block;width:100%;text-align:left;color:inherit}
 <div class="mo" id="tipsModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('tipsModal')">✕</button><div class="mt">✨ AI COACHING TIPS</div><div id="tipsContent" style="font-size:12px;color:#ccc;line-height:1.7"></div></div></div>
 <div class="mo" id="histModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('histModal')">✕</button><div class="mt" id="histMT">SESSION</div><div id="histMC"></div><button class="btn btn-d bsm mt16" onclick="deleteHist()">🗑️ Delete</button></div></div>
 <div class="mo" id="metaInfoModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('metaInfoModal')">✕</button><div class="mt" id="metaModalTitle" style="font-size:1rem;line-height:1.3"></div><div id="metaModalBody" style="font-size:12px;color:#ccc;line-height:1.7;margin-top:12px"></div></div></div>
+<div class="mo" id="planImportModal"><div class="md" style="max-height:92vh;overflow-y:auto"><div class="mh"></div><button class="mc" onclick="closeModal('planImportModal')">✕</button><div class="mt">📋 IMPORT COACH PLAN</div>
+<div id="planImportLast" style="font-size:11px;color:var(--mu);line-height:1.6;margin-bottom:10px"></div>
+<div id="planImportPick">
+<button class="btn btn-p bfw" onclick="pickPlanFile()">Choose plan file</button>
+<label for="planImportText" style="margin-top:12px">Or paste the plan here</label><textarea id="planImportText" rows="4" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+<button class="btn bfw mt12" style="background:var(--s3);border-color:var(--b2);color:#ccc" onclick="previewPlanText(el('planImportText').value)">Check pasted plan</button>
+</div>
+<div id="planImportError" role="alert" style="display:none;margin-top:10px;padding:10px;border-radius:8px;background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.35);color:var(--or);font-size:12px;line-height:1.5"></div>
+<div id="planImportPreview" style="display:none"></div>
+</div></div>
 <div class="mo" id="calTargetModal"><div class="md"><div class="mh"></div><button class="mc" onclick="closeModal('calTargetModal')">✕</button><div class="mt">✏️ DAILY CALORIE TARGET</div>
 <div id="calTargetAuto" style="font-size:11px;color:var(--mu);line-height:1.6;margin-bottom:10px"></div>
 <label for="calTargetInp">Your target (cal/day)</label><input type="number" inputmode="numeric" id="calTargetInp" min="800" max="6000" step="10" oninput="updateCalTargetWarning()">
@@ -14599,6 +14611,248 @@ function importFromText(){
   });
 }
 
+// ── Coach plan import ───────────────────────────────────────────────
+// A plan file is a small private JSON file: {_type:'pf_plan', v:1, name, settings:{…},
+// supplements:{id:dose}, days:{'YYYY-MM-DD':'run'}, meals:[{name, meals:{breakfast:[…]…}}]}.
+// Every part is optional. It MERGES: only what PLAN_SETTINGS and applyPlanTo list can change,
+// so logged workouts, food, weight and records are out of reach. Nothing is written until the
+// athlete has seen the list of changes and tapped Apply.
+function _planDays(v){ return Array.isArray(v)&&new Set(v).size===v.length&&v.every(function(d){return Number.isInteger(d)&&d>=0&&d<=6;}); }
+function _planOneOf(get){ return function(v){ return typeof v==='string'&&Object.prototype.hasOwnProperty.call(get(),v); }; }
+function _planNum(lo,hi){ return function(v){ return typeof v==='number'&&v>=lo&&v<=hi; }; }
+function _planBool(v){ return typeof v==='boolean'; }
+function _planOnOff(v){ return v?'On':'Off'; }
+function _planDayNames(v){ return (v||[]).slice().sort(function(a,b){return (a||7)-(b||7);}).map(function(d){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d];}).join(', ')||'None'; }
+var _PLAN_ACTIVITY={sedentary:'Sedentary',light:'Lightly Active',moderate:'Moderately Active',active:'Very Active'};
+// key in the file → where it lives in S, what it is called on screen, and what is allowed.
+var PLAN_SETTINGS=[
+  {k:'calories',at:['calTarget'],l:'Daily calories',ok:function(v){return _planNum(CAL_TARGET_MIN,CAL_TARGET_MAX)(v)&&Number.isInteger(v);},show:function(v){return v?v+' cal':'Automatic';}},
+  {k:'macroPreset',at:['macroPreset'],l:'Diet preset',ok:_planOneOf(function(){return MACRO_PRESETS;}),show:function(v){return (MACRO_PRESETS[v]||{}).label||'None';}},
+  {k:'age',at:['profile','age'],l:'Age',ok:_planNum(13,110)},
+  {k:'goalWeightLbs',at:['profile','goalWeight'],l:'Goal weight',ok:_planNum(60,700),show:function(v){return v?toDisplayWeight(v)+' '+getWeightUnit():'None';}},
+  {k:'activityLevel',at:['profile','activityLevel'],l:'Activity level',ok:_planOneOf(function(){return _PLAN_ACTIVITY;}),show:function(v){return _PLAN_ACTIVITY[v]||'None';}},
+  {k:'adaptiveCalories',at:['prefs','adaptiveTDEE'],l:'Adaptive calories',ok:_planBool,show:_planOnOff},
+  {k:'focus',at:['weekFocus'],l:'Training focus',ok:function(v){return _planOneOf(function(){return FOCUS_META;})(v)&&!FOCUS_META[v].homeOnly;},show:function(v){return (FOCUS_META[v]||{}).lb||v;}},
+  {k:'workoutLength',at:['setup','defaultIntensity'],l:'Workout length',ok:function(v){return ['quick','standard','full'].indexOf(v)>=0;},show:function(v){v=v||'standard';return v.charAt(0).toUpperCase()+v.slice(1);}},
+  {k:'autoRotate',at:['prefs','autoRotateSplits'],l:'Auto-rotate splits',ok:_planBool,show:_planOnOff},
+  {k:'gymDays',at:['setup','gymDays'],l:'Gym days',ok:_planDays,show:_planDayNames},
+  {k:'runDays',at:['setup','runDays'],l:'Run days',ok:_planDays,show:_planDayNames},
+  {k:'runMode',at:['prefs','runMode'],l:'Run days in plan',ok:_planBool,show:function(v){return _planOnOff(v!==false);}},
+  {k:'runProgram',at:['setup','runProgram'],l:'Running program',ok:_planOneOf(function(){return RUN_PROGRAMS;}),show:function(v){return (RUN_PROGRAMS[v]||{}).label||'None';}},
+  {k:'runStart',at:['setup','marathonStart'],l:'Run plan start',ok:_planDate,show:function(v){return v?fmtDate(v):'None';}},
+  {k:'trackRPE',at:['prefs','trackRPE'],l:'Track RPE',ok:_planBool,show:_planOnOff},
+  {k:'reminders',at:['prefs','remindersOff'],l:'Reminders',ok:_planBool,show:function(v){return _planOnOff(!v);},store:function(v){return !v;}}
+];
+var PLAN_MEALS=['breakfast','lunch','dinner','snacks'], PLAN_DAY_TYPES={rest:'Rest',gym:'Gym',run:'Run',both:'Gym + run'};
+function _planDate(v){ return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(new Date(v+'T12:00:00'))&&dKey(new Date(v+'T12:00:00'))===v; }
+function _planObj(v){ return !!v&&typeof v==='object'&&!Array.isArray(v); }
+// One food row, copied field by field. `mi` holds vitamin and mineral amounts for the serving;
+// it and any other numeric field are kept as they are.
+function _planFood(f,where){
+  function bad(what){ throw new Error(where+': '+what); }
+  if(!_planObj(f)||typeof f.n!=='string'||!f.n.trim()) bad('a food has no name');
+  var row={n:f.n.trim().slice(0,120),srv:typeof f.srv==='string'?f.srv.slice(0,200):'1 serving'};
+  Object.keys(f).forEach(function(key){
+    if(key==='n'||key==='srv') return;
+    if(key==='mi'){
+      if(!_planObj(f.mi)) bad(row.n+' has damaged vitamin data');
+      row.mi={};
+      Object.keys(f.mi).forEach(function(x){
+        if(!/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(x)||typeof f.mi[x]!=='number'||!isFinite(f.mi[x])||f.mi[x]<0) bad(row.n+' has damaged vitamin data');
+        row.mi[x]=f.mi[x];
+      });
+      return;
+    }
+    if(!/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(key)||key==='constructor') bad('unknown food field');
+    if(typeof f[key]!=='number'||!isFinite(f[key])||f[key]<0) bad(row.n+' has a bad number for '+key);
+    row[key]=f[key];
+  });
+  ['cal','pro','carb','fat'].forEach(function(key){ if(row[key]==null) bad(row.n+' is missing '+key); });
+  ['fiber','sodium','sugar'].forEach(function(key){ if(row[key]==null) row[key]=0; });
+  if(row.cal>5000) bad(row.n+' has too many calories');
+  return row;
+}
+// Text → a checked plan. Throws an Error whose message is shown to the athlete.
+function parsePlanText(txt){
+  // Tolerate text around the JSON, as when a whole chat message is pasted.
+  var a=String(txt||'').indexOf('{'), b=String(txt||'').lastIndexOf('}'), raw;
+  if(a<0||b<a) throw new Error('No plan found. Choose the plan file, or paste all of its text.');
+  try{ raw=JSON.parse(txt.slice(a,b+1)); }catch(e){ throw new Error('The plan text is incomplete or damaged. Copy all of it and try again.'); }
+  if(raw._type!=='pf_plan'){
+    if(raw.sessions||raw.history) throw new Error('This is a backup, not a plan. Use Import Backup for it.');
+    throw new Error('This is not a coach plan file.');
+  }
+  if(raw.v!==1) throw new Error('This plan needs a newer version of the app. Update the app, then try again.');
+  var plan={name:typeof raw.name==='string'&&raw.name.trim()?raw.name.trim().slice(0,80):'Coach plan',settings:{},ignored:[]};
+  var known=['_type','v','name','settings','supplements','days','meals'];
+  Object.keys(raw).forEach(function(key){ if(known.indexOf(key)<0) plan.ignored.push(key); });
+  if(raw.settings!=null){
+    if(!_planObj(raw.settings)) throw new Error('The plan settings are damaged.');
+    Object.keys(raw.settings).forEach(function(key){
+      var d=PLAN_SETTINGS.find(function(x){return x.k===key;});
+      if(!d){ plan.ignored.push(key); return; }
+      if(!d.ok(raw.settings[key])) throw new Error(d.l+' in the plan is not a valid value.');
+      plan.settings[key]=raw.settings[key];
+    });
+  }
+  if(raw.supplements!=null){
+    if(!_planObj(raw.supplements)) throw new Error('The plan supplements are damaged.');
+    Object.keys(raw.supplements).forEach(function(id){
+      if(!SUPP_DEFS.some(function(d){return d.id===id;})){ plan.ignored.push(id); return; }
+      if(!_planNum(0,100000)(raw.supplements[id])) throw new Error('A supplement dose in the plan is not valid.');
+      (plan.supplements=plan.supplements||{})[id]=raw.supplements[id];
+    });
+  }
+  if(raw.days!=null){
+    if(!_planObj(raw.days)) throw new Error('The plan dates are damaged.');
+    plan.days={};
+    Object.keys(raw.days).forEach(function(k){
+      if(!_planDate(k)||!_planOneOf(function(){return PLAN_DAY_TYPES;})(raw.days[k])) throw new Error('A date in the plan is not valid.');
+      plan.days[k]=raw.days[k];
+    });
+  }
+  if(raw.meals!=null){
+    if(!Array.isArray(raw.meals)||raw.meals.length>60) throw new Error('The plan menus are damaged.');
+    plan.meals=raw.meals.map(function(m){
+      if(!_planObj(m)||typeof m.name!=='string'||!m.name.trim()||!_planObj(m.meals)) throw new Error('A menu in the plan is damaged.');
+      var out={name:m.name.trim().slice(0,80),meals:{}};
+      Object.keys(m.meals).forEach(function(x){ if(PLAN_MEALS.indexOf(x)<0) throw new Error(out.name+' has an unknown meal.'); });
+      PLAN_MEALS.forEach(function(x){
+        var foods=m.meals[x]==null?[]:m.meals[x];
+        if(!Array.isArray(foods)||foods.length>40) throw new Error(out.name+' is damaged.');
+        out.meals[x]=foods.map(function(f){ return _planFood(f,out.name); });
+      });
+      return out;
+    });
+  }
+  return plan;
+}
+// Applies a checked plan to `st` (a copy of the state) and returns the list of real changes.
+function applyPlanTo(st,plan){
+  var changes=[], today=dKey(new Date());
+  function add(l,from,to){ changes.push({l:l,from:from,to:to}); }
+  PLAN_SETTINGS.forEach(function(d){
+    if(!(d.k in plan.settings)) return;
+    var v=plan.settings[d.k], val=d.store?d.store(v):v, o=st, last=d.at[d.at.length-1];
+    d.at.slice(0,-1).forEach(function(p){ o=o[p]=o[p]||{}; });
+    var show=d.show||function(x){return x==null||x===''?'None':String(x);}, was=show(o[last]), now=show(val);
+    o[last]=val;
+    if(was!==now) add(d.l,was,now);
+  });
+  // A newly added gym day needs a split for when auto-rotate is off.
+  if(plan.settings.gymDays) plan.settings.gymDays.forEach(function(d){ st.daySched=st.daySched||{}; if(!st.daySched[d]) st.daySched[d]='upper'; });
+  if(plan.supplements){
+    // The list names the whole stack: anything it leaves out is switched off, its dose kept.
+    var cur=st.suppConfig||[], none=!cur.length, on=getSuppEnabled();
+    st.suppConfig=SUPP_DEFS.map(function(def){
+      var old=cur.find(function(c){return c.id===def.id;})||{id:def.id,enabled:none&&on.indexOf(def.id)>=0,dose:def.defaultDose};
+      var want=Object.prototype.hasOwnProperty.call(plan.supplements,def.id), next=Object.assign({},old,{enabled:want});
+      if(want) next.dose=plan.supplements[def.id];
+      var show=function(c){ return c.enabled?(c.dose>0?c.dose+' '+def.unit:'On, food only'):'Off'; };
+      if(show(old)!==show(next)) add(def.name,show(old),show(next));
+      return next;
+    });
+  }
+  if(plan.days){
+    st.dayConfig=st.dayConfig||{};
+    // Dates an earlier plan set are taken back, unless they are past or were changed since.
+    var before={};
+    Object.keys(st.dayConfig).forEach(function(k){
+      var c=st.dayConfig[k]; if(!c||!c.planDay||k<today) return;
+      if(c.type===c.planDay){ before[k]=c.type; delete c.type; }
+      delete c.planDay;
+    });
+    var dayRows={};
+    Object.keys(plan.days).forEach(function(k){
+      if(k<today) return;
+      var c=st.dayConfig[k]=st.dayConfig[k]||{}, was=before[k]||c.type;
+      c.type=c.planDay=plan.days[k];
+      if(was!==c.type) dayRows[k]=[PLAN_DAY_TYPES[was]||'Weekly schedule',PLAN_DAY_TYPES[c.type]];
+    });
+    Object.keys(before).forEach(function(k){
+      if(!plan.days[k]) dayRows[k]=[PLAN_DAY_TYPES[before[k]],'Weekly schedule'];
+      if(!Object.keys(st.dayConfig[k]).length) delete st.dayConfig[k];
+    });
+    Object.keys(dayRows).sort().forEach(function(k){ add(fmtDate(k),dayRows[k][0],dayRows[k][1]); });
+  }
+  if(plan.meals){
+    var mine=(st.mealPlans||[]).filter(function(p){return !p.fromPlan;}), old=(st.mealPlans||[]).filter(function(p){return p.fromPlan;});
+    var fresh=plan.meals.map(function(m){ return {name:m.name,meals:m.meals,created:today,fromPlan:true}; });
+    var same=JSON.stringify(old.map(function(p){return [p.name,p.meals];}))===JSON.stringify(fresh.map(function(p){return [p.name,p.meals];}));
+    if(!same){
+      st.mealPlans=fresh.concat(mine);
+      add('Coach menus',old.length?old.length+' saved':'None',fresh.length?fresh.length+': '+fresh.map(function(p){return p.name;}).join(', '):'None');
+    }
+  }
+  return changes;
+}
+var _planPending=null;
+function openPlanImport(){
+  _planPending=null;
+  var last=S.planImport;
+  el('planImportLast').textContent=last&&last.name?'Last imported: '+last.name+' ('+fmtDate(last.date)+')':'You will see every change before anything is saved.';
+  el('planImportText').value=''; _planImportView('pick');
+  openModal('planImportModal');
+}
+function _planImportView(view,msg){
+  el('planImportPick').style.display=view==='preview'?'none':'';
+  el('planImportPreview').style.display=view==='preview'?'':'none';
+  el('planImportError').style.display=msg?'':'none'; el('planImportError').textContent=msg||'';
+}
+function pickPlanFile(){
+  var inp=document.createElement('input'); inp.type='file'; inp.accept='.json,.txt,application/json,text/plain';
+  inp.onchange=function(ev){
+    if(inp.parentNode) inp.parentNode.removeChild(inp);
+    var file=ev.target.files[0]; if(!file) return;
+    var reader=new FileReader();
+    reader.onload=function(e){ previewPlanText(e.target.result); };
+    reader.onerror=function(){ _planImportView('pick','Could not read that file.'); };
+    reader.readAsText(file);
+  };
+  document.body.appendChild(inp); inp.click();
+}
+// The calorie warning as it will read once the plan's other settings are in place.
+function _planCalWarning(st){
+  var live=S; S=st;
+  try{ return getCustomCalTarget()?calTargetWarning(getCustomCalTarget()):''; }catch(e){ return ''; }finally{ S=live; }
+}
+function previewPlanText(txt){
+  var plan, st, changes;
+  _planPending=null;
+  try{ plan=parsePlanText(txt); st=JSON.parse(JSON.stringify(S)); changes=applyPlanTo(st,plan); }
+  catch(e){ _planImportView('pick',e.message); return; }
+  _planPending=plan;
+  var warn='calories' in plan.settings?_planCalWarning(st):'';
+  // A live workout re-plans when its focus or split changes, exactly as it does by hand.
+  var k=dKey(new Date()), ses=S.sessions[k]||{};
+  var midWorkout=changes.length&&['gym','home'].some(function(w){ return ses[w]&&isLiveSession(k,w)&&sessionHasActivity(ses[w]); });
+  el('planImportPreview').innerHTML='<div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:8px;overflow-wrap:anywhere">'+escapeHtml(plan.name)+'</div>'+
+    (changes.length?changes.map(function(c){
+      return '<div class="plan-change" style="padding:8px 0;border-bottom:1px solid var(--b1);font-size:12px;line-height:1.5;overflow-wrap:anywhere"><div style="color:#fff;font-weight:600">'+escapeHtml(c.l)+'</div>'+
+        '<div style="color:var(--mu)">'+escapeHtml(c.from)+' → <span style="color:var(--gr)">'+escapeHtml(c.to)+'</span></div></div>';
+    }).join(''):'<div style="font-size:12px;color:var(--mu)">Your app already matches this plan.</div>')+
+    (warn?'<div style="font-size:12px;color:var(--or);line-height:1.5;margin-top:10px">⚠️ '+escapeHtml(warn)+'</div>':'')+
+    (plan.ignored.length?'<div style="font-size:11px;color:var(--or);line-height:1.5;margin-top:10px">This version of the app can\'t use: '+escapeHtml(plan.ignored.join(', '))+'</div>':'')+
+    '<div style="font-size:11px;color:var(--mu);line-height:1.5;margin:10px 0">Your logged workouts, food and weight stay as they are.'+(midWorkout?' Today\'s unsaved workout may be re-planned; the sets you have logged are kept.':'')+'</div>'+
+    (changes.length?'<button class="btn btn-p bfw" id="planImportApply" onclick="applyPendingPlan()">Apply '+changes.length+' change'+(changes.length===1?'':'s')+'</button>':'')+
+    '<button class="btn bfw mt12" style="background:var(--s3);border-color:var(--b2);color:#ccc" onclick="openPlanImport()">'+(changes.length?'Cancel':'Back')+'</button>';
+  _planImportView('preview');
+}
+function applyPendingPlan(){
+  var plan=_planPending; if(!plan) return;
+  // Built again from the live state: a set or meal logged since the preview must survive.
+  var st=JSON.parse(JSON.stringify(S));
+  try{ applyPlanTo(st,plan); st.planImport={name:plan.name,date:dKey(new Date())}; validateBackupState(st); }
+  catch(e){ _planImportView('pick','Nothing was changed: '+e.message); return; }
+  // The same all-or-nothing write a restore uses.
+  if(!_commitRestore(st)){ _planImportView('pick','Nothing was changed: the app could not save this plan.'); return; }
+  _planPending=null;
+  _repaintAfterRestore();
+  try{ nasMaybeAutoBackup(); }catch(e){}
+  closeModal('planImportModal'); closeModal('setupModal');
+  showToast('✅ Plan applied');
+}
+
 // ── CSV export + printable report ───────────────────────────────────
 function _csvEsc(v){ if(v==null)v=''; v=String(v); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
 function _csvJoin(rows){ return rows.map(function(r){return r.map(_csvEsc).join(',');}).join('\r\n'); }
@@ -20054,7 +20308,8 @@ function renderMealPlanner(){
               if(!foods.length) return '';
               var em={breakfast:'🌅',lunch:'☀️',dinner:'🌙',snacks:'🍎'}[m]||'🍽️';
               return '<div style="margin-bottom:5px">'+
-                '<div style="font-size:10px;color:var(--mu);font-family:\'DM Mono\',monospace;margin-bottom:2px">'+em+' '+m.toUpperCase()+'</div>'+
+                '<div style="font-size:10px;color:var(--mu);font-family:\'DM Mono\',monospace;margin-bottom:2px">'+em+' '+m.toUpperCase()+
+                  '<button data-plan-meal="'+idx+'-'+m+'" onclick="applyMealPlan('+idx+',\''+jsArg(todayK)+'\',\''+m+'\')" style="margin-left:8px;background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.4);border-radius:7px;color:#a78bfa;font-size:11px;padding:6px 10px;cursor:pointer">+ Log this meal</button></div>'+
                 foods.map(function(f){
                   return '<div style="font-size:11px;color:#ccc;padding:1px 0">'+escapeHtml(f.n)+' <span style="color:var(--mu)">'+escapeHtml(f.cal)+'cal</span></div>';
                 }).join('')+
@@ -20109,13 +20364,15 @@ function saveMealPlan(){
   showToast('✅ Meal plan "'+name+'" saved!');
 }
 
-function applyMealPlan(planIdx, dateKey){
+// onlyMeal logs one meal of the plan as it is eaten; without it the whole day is logged.
+function applyMealPlan(planIdx, dateKey, onlyMeal){
   var plan=S.mealPlans&&S.mealPlans[planIdx]; if(!plan) return;
   if(!S.nutLog) S.nutLog={};
   if(!S.nutLog[dateKey]) S.nutLog[dateKey]={breakfast:[],lunch:[],dinner:[],snacks:[],water:0,waterLog:[]};
   var log=S.nutLog[dateKey];
   // Merge (add) plan meals into the day — don't overwrite existing logs
   ['breakfast','lunch','dinner','snacks'].forEach(function(m){
+    if(onlyMeal&&m!==onlyMeal) return;
     if(!log[m]) log[m]=[];
     (plan.meals[m]||[]).forEach(function(f){
       // Avoid exact duplicates
@@ -20126,7 +20383,7 @@ function applyMealPlan(planIdx, dateKey){
   saveS();
   closeModal('mealPlannerModal');
   buildNutritionPage();
-  showToast('✅ "'+plan.name+'" applied to today!');
+  showToast(onlyMeal?'✅ '+onlyMeal.charAt(0).toUpperCase()+onlyMeal.slice(1)+' logged':'✅ "'+plan.name+'" applied to today!');
 }
 
 function deleteMealPlan(idx){
